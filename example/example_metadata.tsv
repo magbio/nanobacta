@@ -1,0 +1,4 @@
+sample	data_type	illumina_read1	illumina_read2	nanopore	genome
+16S0543	hybrid	/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0543_S18_L001_R1_001.fastq.gz	/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0543_S18_L001_R2_001.fastq.gz	/data/AGr150/RawData/Nanopore/20210906_GXB03309_0001/fastq_basecalling/N0001-16S0543-D01_barcode01.fastq.gz	
+22S0192	nanopore			/data/AGr150/RawData/Nanopore/20220629_GXB03309_0017/N0017-22S0192-D1_barcode03.fastq.gz	
+17S0085	pairedend	/data/AGr150/RawData/Illumina/180525_M05407_0010_000000000-BNN96/17S0085_S16_L001_R1_001.fastq.gz	/data/AGr150/RawData/Illumina/180525_M05407_0010_000000000-BNN96/17S0085_S16_L001_R2_001.fastq.gz		

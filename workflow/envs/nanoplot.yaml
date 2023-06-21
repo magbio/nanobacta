@@ -1,0 +1,6 @@
+channels:
+  - bioconda
+dependencies:
+  - nanoplot  =1.40.0
+
+

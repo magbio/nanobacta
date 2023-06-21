@@ -1,0 +1,96 @@
+"""
+MIT License
+
+Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+"""
+
+import os
+import tempfile
+shell.executable("bash")
+from snakemake.utils import min_version
+
+
+min_version("7.15.1")
+
+repo_url = "https://gitlab.com/Mostafa/nanobacta"
+program_name = "nanobacta"
+__version__ = "0.1.0 beta"
+
+
+# config variables
+working_dir = config["working_dir"]
+snakemake_folder = config["snakemake_folder"]
+sample=config["samples"]
+
+# folders
+raw_data_dir = working_dir + "1_input_samples/"
+results_per_sample_dir = working_dir + "2_results_per_sample/"
+results_all_samples_dir = working_dir + "3_results_all_samples/"
+assembly_dir_all = results_all_samples_dir + "0_final_assembly/"
+scaffolds_dir_all = results_all_samples_dir + "0_scaffolds_assembly/"
+reports_dir = working_dir + "4_all_reports/"
+temporary_todelete = results_all_samples_dir + "temporary_todelete/"
+
+# folders for each sample
+scaffolding_dir_name = "5_scaffolding/"
+
+
+# scripts_paths
+bin_dir = snakemake_folder + "scripts/"
+envs_folder = snakemake_folder + "envs/"
+
+
+# rules
+
+include: snakemake_folder + "rules/samples.smk"
+include: snakemake_folder + "rules/ont_quality.smk"
+include: snakemake_folder + "rules/assembly_ont.smk"
+include: snakemake_folder + "rules/polish_longread.smk"
+include: snakemake_folder + "rules/polish_shortread.smk"
+include: snakemake_folder + "rules/assembly_quality.smk"
+include: snakemake_folder + "rules/scaffolding.smk"
+# include: snakemake_folder + "rules/mlst.smk"
+
+
+
+#SOFTWARE_VERSIONS = expand (results_per_sample_dir + "{sample}/software_versions.txt", sample =sample)
+# PYCOQC = results_all_samples_dir + "pycoQC.html"
+# FASTP= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.html", sample=sample)
+# COMPRESS_FASTQ= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}_filtlong.fastq.gz", sample=sample)
+# NANOPLOT= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/NanoPlot/NanoStats.txt", sample=sample)
+# NANOQ= results_all_samples_dir + "ont_reads_stats.xlsx"
+# expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.txt", sample=sample)
+# ASSEMBLY_FLYE= expand( results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye_assembly.fasta", sample=sample)
+# ASSEMBLY_RAVEN= expand( results_per_sample_dir + "{sample}/2_raven_assembly_ont/raven_assembly.fasta", sample=sample)
+# ASSEMBLY_POLISH = expand( results_per_sample_dir + "{sample}/3_polished_assembly/assembly_medaka.fasta", sample=sample)
+# ASSEMBLY=[expand( assembly_dir_all + "{sample}.fasta", sample=sample)],
+# QUALIMAP = [expand( results_per_sample_dir + "{sample}/4_quality_ont_assembly/qualimap_genome_results.txt", sample=sample), results_all_samples_dir + "coverage_qualimap.pdf", results_all_samples_dir + "coverage_per_contig.xlsx"]
+# FASTASTATS = results_all_samples_dir + "assemblies_stats.xlsx",
+#PANGENOME= [results_all_samples_dir + "roary_results/pan_genome_reference.fa",
+#results_all_samples_dir + "roary_results/pangenome_frequency.png", results_all_samples_dir + "roary_results/pan.svg"]
+# MLST = results_all_samples_dir + "mlst_results.xlsx"
+#REPORT = reports_dir + "clostyper_report.html"
+
+#master rule
+rule all:
+    input:  
+        SAMPLENAMES(),
+        ONT_QUALITY(),
+        ONT_ASSEMBLY(),
+        ONT_ASSEMBLY_QUALITY(),
+        SCAFFOLDING(),
+        # QUALIMAP, 
+        # ASSEMBLY, 
+        # FASTASTATS, 
+        # #MLST,
+

@@ -1,0 +1,5 @@
+channels:
+  - bioconda
+dependencies:
+  - raven-assembler =1.8.1
+

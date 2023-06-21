@@ -1,0 +1,1 @@
+snakemake --snakefile nanobacta.smk --cores 64 --use-conda --keep-going --rerun-incomplete --conda-prefix /home/mostafa.abdel/aProjects/gitProjects/nanoporeToolkit/condaenvs/ --conda-frontend mamba -p -n

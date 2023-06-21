@@ -1,0 +1,25 @@
+snakemake_folder: /home/mostafa.abdel/aProjects/gitProjects/nanoporeTK/bin/../workflow/rules/
+working_dir: /home/mostafa.abdel/aProjects/gitProjects/clostyper/test_data/results/
+reference: /home/mostafa.abdel/aProjects/gitProjects/clostyper/test_data/results/1_input_samples/Reference.fasta
+
+#software
+taxoner: kraken
+abricate_res_options: --datadir /home/mostafa.abdel/tools/conda/abricate/db --minid 80 --mincov 30
+#trimmer: trimmomatic
+#assembler: spades #shovill #choose between [shovill spades megahit sksea]
+#assembler_options: -t trimmomatic -f true #--trim
+#filter: yes
+snippy_options: --cleanup #--mincov 5
+
+shovill_assembler: spades #choose between [spades megahit sksea]
+shovill_options: --noreadcorr --nostitch --nocorr #--trim --minlen 500 --mincov 3 #choose between different shovill parameters [--trim --noreadcorr --nostitch --nocorr --minlen 500 --mincov 5 --keepfiles ] #--depth 0 to disable the Sub-sampling of the reads to 100
+#MLST_options: --scheme pmultocida_multihost
+
+prokka_genustag: Clostridia
+prokka_params: --mincontiglen 500 --fast --norrna --notrna
+roary_params: -r -e -n -v #-i 90 -s #-e, core genes alignment using PRANK, -n using mafft, -r for Rplots, # sometimes you may need to set -i (percentage identity for blastp) and -s (dont split paralogs), according to the organism
+#dbs
+kraken: /home/DB_RAM/Kraken2DB
+#kraken2_opts: --memory-mapping #--quick --use-mpa-style
+VF_db_abricate:  vfdb
+abricate_vir_options: --datadir /home/mostafa.abdel/tools/abricate/bin/../db --minid 80 --mincov 30

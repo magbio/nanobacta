@@ -1,0 +1,30 @@
+#MODULES
+ONT_QUALITY: True
+ONT_ASSEMBLY: True
+ONT_ASSEMBLY_QUALITY: True
+SCAFFOLDING: False  
+
+
+#read trimming and filtering 
+filtlong_arguments: "" #-t 500000000 --min_mean_q 5
+filtlong_min_length: '1000'
+filtlong_keep_percent: '95'
+porechop_args: ""
+
+#assembly workflow
+assembly_software: "flye" #flye #choose between raven and flye
+flye_arguments: "--scaffold " #FLAGS CAN BE USED "--meta --read-error 0.03" FLAGS SHOULD NOT BE USED "--stop-after assembly" & --resume 
+flye_polishing_iterartions: '1'
+
+#polishing steps
+medaka_model: r1041_e82_400bps_sup_g615 #r104_e81_sup_g610 #r941_min_sup_g507 #
+skip_racon: True #https://github.com/nanoporetech/medaka/issues/394
+racon_maximum_iteration: '4'
+short_read_polishing: False
+
+#assembly qulaity evaluation
+qualimap_arguments: --java-mem-size=5G #2G
+
+#mlst
+krocus_mlst_db: /data/AGr150/databases/krocus_dbs/Clostridium_perfringens/
+krocus_arguments: ''/home/mostafa.abdel/aProjects/perfringens/Perfringens_ONT_sequencing/goettinger_samm/1_input_samples/2023-06-14_1508_samples_config.yaml

@@ -1,0 +1,432 @@
+#! /bin/bash -e
+#Friedrich-Loeffler-Institut (https://www.fli.de/), IBIZ
+#date: July, 15, 2022
+#Author: Mostafa Abdel-Glil (mostafa.abdel-glil@fli.de)
+# A bash script to concatenate the fastq data of IBIZ Gridion
+
+<<'COMMENT'
+#TODO
+#FIXME: important: check if the sequencing run name in all lines of the supplied sample sheet are the same. If not reject the sample sheet.
+#IDEA add nanoq to report data stats per fastq https://github.com/esteinig/nanoq
+#install
+conda activate nanoporeTK
+conda install -c conda-forge -c bioconda nanoq=0.9.0
+
+#IDEA summarise the nanoq data to excel
+COMMENT
+
+pushd . > /dev/null #store the current directory path
+#set -Eeuo pipefail #donot continue on errors
+DIR="${BASH_SOURCE[0]}" #get the actual location of the script
+while [ -h "$DIR" ]; do cd "$(dirname "$DIR")"; DIR="$(readlink "$(basename "$DIR")")"; done #resolve symlink
+cd -P "$(dirname "$DIR")"
+DIR="$(pwd)/"
+popd > /dev/null #restore the stored dir
+BINDIR="$DIR"
+
+PROGNAME=`basename $0`
+
+#define some functions
+setup_colors() {
+  if [[ -z "${NO_COLOR-}" ]] ; then
+    NOFORMAT='\033[0m' RED='\033[0;31m' GREEN='\033[0;32m' ORANGE='\033[1;33m' BLUE='\033[0;34m' PURPLE='\033[0;35m' CYAN='\033[0;36m' YELLOW='\033[0;33m' BOLD='\033[1m' GREY='\033[1;30m' ITALICS='\033[3m'
+  else
+    NOFORMAT='' RED='' GREEN='' ORANGE='' BLUE='' PURPLE='' CYAN='' YELLOW='' BOLD='' GREY='' ITALICS=''
+  fi
+}
+setup_colors
+
+msg() {
+  echo >&2 -e "${1-}\n"
+}
+
+msg_wp() {
+  echo -e "${1-}" | fold -w 90 -s
+} #wrap long lines every 80 letters, wrap only on white space -s
+
+die() {
+  local msg=$1
+  local code=${2-1} # default exit status 1
+  msg "$msg"
+  exit "$code"
+}
+
+cleanup() { #TODO
+  trap - SIGINT SIGTERM ERR EXIT
+  #write script here
+}
+
+remove_trailing_slash (){
+  local path=$1
+  if [[ ${path: -1} == "/" ]];
+  then
+      path=$(echo $path | sed 's/\(.*\)\//\1 /')
+  fi
+  echo $path
+#  path="$1" ;
+#  new_path=`echo "$path" | perl -nl -e 's/\/+$//;' -e 'print $_'` ; echo $new_path ;
+}
+#progress bar
+#source $BINDIR/progress_bar.sh
+
+#define general variables
+version=21-07-2022
+citation=unpublished
+WELCOMEMSG="You use $PROGNAME vesion $version"
+TIME="$(date '+%F_%H%M')"
+TIME_FULL="$(date '+%F %T %Z')"
+ISNUMBER="^[0-9]+$"
+SAMPLESHEET=
+OUTDIR=
+quality_steps="pycoQC (sequencing_summary.txt)" #NanoPlot and fastp
+CHECKQUALITY=
+THREADS=16
+QUIET=
+BASECALLING_DIR=
+SEQ_SUMMARY=
+SEQ_SUMMARY_NAME=
+BARCODE_ALN=
+SAMPLE_CONFIG=''
+#script variables
+ibiz_ont_device="IBIZ GridION"
+#RAWDATAARCHIVE_GRIDION_PATH="/data/RawDataArchive/GridIon/Experimental/nanoporeTK_sampletest"
+RAWDATAARCHIVE_GRIDION_PATH="/data/RawDataArchive/GridIon/"
+data_path="/data/RawDataArchive/GridIon/Experimental/basecalling" #"/data/RawDataArchive/GridIon"
+FASTQFOLDERNAME="fastq_pass"
+ANALYSISMODE_FASTQFOLDERNAME="pass"
+SAMPLESHEETHEADER="position_id,flow_cell_product_code,kit,sample_id,experiment_id,barcode,alias,type"
+SAMPLESHEETDATAEXAMPLE="X2,FLO-MIN106,SQK-LSK109,20220629_GBX03309_X2_0017,20220629_GBX03309_0017,barcode01,N0017-16S0568,test_sample"
+
+#make a help MSG and pass arguments (arguments will overwrite the parametrs in $BASHCONFIG)
+usage (){
+  msg ""
+  msg $ORANGE"$PROGNAME: Toolkit to combine, rename and quality check ONT sequencing data from $ibiz_ont_device device"$NOFORMAT
+  msg $BOLD"DESCRIPTION:"$NOFORMAT
+  msg_wp "$PROGNAME merges the basecalled fastq data after the ONT sequencing runs into a new directory specified by the user. The merged data will be named according to the user-provided sample sheet. Guppy version used for basecalling will be stored in the output directory\n\nOptionally, $PROGNAME can quality check fastq data by running $quality_steps \n\n$BOLD$PROGNAME runs in two modes$NOFORMAT: \n\n1. Post-sequencing mode (default mode) i.e directly after the sequencing process has finished with $ibiz_ont_device device. The sample sheet used for sequencing should be provided here as well (sample sheet format is specifid below) \n\n2. Post-MinKNOW Analysis mode (flag --analyis-mode) i.e. with the sequencing data being reanalysed (fe, rebasecalling) using the analysis button in the MinKNOW software. This can be useful in case of bascalling of previous runs e.g. with new guppy versions"
+  msg ""
+  msg $BOLD"USAGE:"$NOFORMAT
+#  msg $GREY" ---------------------"$NOFORMAT
+  msg "     $PROGNAME -t SAMPLE_SHEET -o OUTPUT_DIR [--merge] [-Q] [--analyis-mode -d INPUT_DIR] [--no-color] [-q] [-h]"
+  msg "     $PROGNAME -t N0017_sample_sheet.csv -o /data/AGr150/RawData/Nanopore/20220629_GXB03309_0017/ -Q  --merge"
+  msg $BOLD"OPTIONS:"$NOFORMAT
+  msg "   -t, --sample_sheet             (Required) FILE (comma delimited), eight-columns based table as in the below example"
+  msg "                                  ''' "
+  msg "                                  $SAMPLESHEETHEADER"
+  msg "                                  $SAMPLESHEETDATAEXAMPLE"
+  msg "                                  ''' "
+  msg "   -o, --output-directory         (Required) DIR, output directory to save the FASTQ data"
+  msg "   --merge                        Merge FASTQ data of multiple sequencing runs of same experiment/sample (useful for previous incomplete runs) (default: False)"
+  msg "   --analyis-mode                 data to be merged are the \"again\" basecalled data from $ibiz_ont_device - see $PROGNAME DESCRIPTION above (default: False)"
+  msg "   -d, --input-directory          Parent directory where the $ibiz_ont_device basecalling data were saved. Required only with '--analyis-mode', otherwise ignored"
+  msg "   -q, --quiet                    Suppress $PROGNAME messages. Report only warnings and errors (default: False)"
+  msg "   -Q, --check_quality            Perform quality assurance on ONT data with $quality_steps  (default: False)"
+  msg "   --no-color                     Do not use a colored output (default: False)"
+  msg "   -h, --help                     Show this help and exit"
+  msg "   --version                      Show $PROGNAME's version number and exit"
+  msg "   --citation                     Show $PROGNAME's citation and exit"
+}
+
+parse_params() {
+
+if [ $# == 0 ]; then
+	usage
+	exit
+fi
+
+#POSITIONAL=()
+while [[ $# -gt 0 ]]
+  do
+    case "${1-}" in
+    -t | --sample_sheet )
+          if [[ "${2-}" ]]; then
+            SAMPLESHEET="${2-}"
+            shift 2
+          else
+            die $RED"\nError: Please provide an argument for -t/--sample_sheet - exit \n$NOFORMAT"
+          fi
+          ;;
+    -o | --output-directory)
+        if [[ "${2-}" ]]; then
+          OUTDIR=`remove_trailing_slash "${2-}"`
+          shift 2
+        fi
+          ;;
+    -Q | --check_quality)
+          CHECKQUALITY=true
+          shift
+          ;;
+    --version)
+          echo "$PROGNAME version: $version"
+          exit
+          ;;
+    --citation)
+          echo "$PROGNAME citation: $citation"
+          exit
+          ;;
+    -q | --quiet)
+          QUIET=true
+          shift
+          ;;
+    --analyis-mode)
+          ANALYSISMODE=true
+          shift
+          ;;
+   -d | --input-directory )
+        if [[ "${2-}" ]]; then
+         BASECALLING_DIR=`remove_trailing_slash "${2-}"`
+         shift 2
+         else
+           die $RED"\nError: Please provide an argument for -d/--input-directory - exit \n$NOFORMAT"
+         fi
+         ;;
+    --merge)
+          MERGE=true
+          shift
+          ;;
+    --no-color)
+          NO_COLOR=1
+          shift
+          ;;
+    "" | -h | --help)
+          usage
+          exit
+          ;;
+    -?*) die $RED"\nError: Unknown option: $1. \nPlease use $PROGNAME --help to get available options - exit $NOFORMAT" ;;
+    *) break ;;
+    esac
+#    shift
+  done
+#  set -- "${POSITIONAL[@]}" #restore positional parameters
+ args=("$@")
+  return 0
+}
+
+parse_params "$@"
+setup_colors
+
+#welcome
+if [[ ${QUIET} != true ]]; then
+  msg ""
+  msg "[`date '+%F %T %Z'`] $WELCOMEMSG"
+fi
+#check mandatory arguments: sample sheet and output directory
+#check that the sample file has been provided and is in correct format
+if [[ ! -f "$SAMPLESHEET" ]]; then
+  die $RED"\nError: You must specify a valid sample sheet, use '-t' \nPlease use $PROGNAME --help to get available options - exit \n"$NOFORMAT
+else
+  LineOne=`sed -n '1p' $SAMPLESHEET`
+  #"position_id,flow_cell_product_code,kit,sample_id,experiment_id,barcode,alias,type"
+  if [[ "$LineOne" =~ "$SAMPLESHEETHEADER" ]]
+  then
+    if [[ ${QUIET} != true ]]; then
+      msg "[`date '+%F %T %Z'`] Found sample sheet: $SAMPLESHEET";
+    fi
+  else
+    die $RED"Error: Incorrect sample sheet: $SAMPLESHEET\n$NOFORMAT....Follow this example....\n$SAMPLESHEETHEADER\n$SAMPLESHEETDATAEXAMPLE\n\nYour current sample sheet header reads:\n$LineOne\n" ;
+  fi
+fi
+
+#if outdir was not specified then die
+if [[ -z ${OUTDIR} ]] ;
+then
+  die $RED"Error: You must specify an output directory to save the fastq data"$NOFORMAT
+fi
+#create an output directory or die if it already exists
+#NOTE appending results to an already existing folder is not preferable because it contradicts the '--merge' concept
+if [[ -d ${OUTDIR} ]] ;
+then
+#  mkdir $OUTDIR 2> /dev/null ||
+  die $RED"\nError: The output directory already exists: '$OUTDIR'. Name another directory - exit \n $NOFORMAT"
+elif [[ -f ${OUTDIR} ]]
+then
+  die $RED"\nError: A file with the same output directory name exists: '$OUTDIR'. Name another directory - exit \n $NOFORMAT"
+else
+  mkdir -p "$OUTDIR" #2> /dev/null
+  OUTDIR=$( realpath $OUTDIR)
+  #create the file sample.yaml
+  SAMPLE_CONFIG="${OUTDIR}/${TIME}_samples.tsv"
+  echo -e -n  "sample\tnanopore\n" > ${SAMPLE_CONFIG}
+  if [[ ${QUIET} != true ]] ; then
+    msg "[`date '+%F %T %Z'`] Created output directoy: '$OUTDIR'"
+  fi
+  touch "$OUTDIR"/tmp_create_output_directory.success
+fi
+
+#analyis mode -> check the input directoy and define the variables RUN_PATH and the FASTQFOLDERNAME
+<<'COMMENT'
+FOLDER STRUCTURE FOR POST ANALYSIS MODE
+.
+`-- basecalling <- THIS IS THE INPUT DIRECTORY -d
+    |-- fail
+    |-- guppy_basecall_client-core-dump-db
+    |-- guppy_basecall_client_log-2022-07-04_17-21-20.log
+    |-- guppy_basecall_client_log-2022-07-04_17-27-33.log
+    |-- pass
+    |-- sequencing_summary.txt
+    `-- sequencing_telemetry.js
+COMMENT
+if [[ ${ANALYSISMODE} = true ]]; then
+  msg "[`date '+%F %T %Z'`] $YELLOW......You use $PROGNAME in Post-MinKNOW analyis mode......"$NOFORMAT
+  if [[ -d ${BASECALLING_DIR} ]] ; then
+    if [[ -d ${BASECALLING_DIR}/${ANALYSISMODE_FASTQFOLDERNAME} ]]
+    then
+      RUN_PATH="${BASECALLING_DIR}"
+      FASTQFOLDERNAME="${ANALYSISMODE_FASTQFOLDERNAME}"
+      SEQ_SUMMARY="${BASECALLING_DIR}/sequencing_summary.txt"
+    else
+      die $RED"Error: You use $PROGNAME in Analyis mode\n$PROGNAME can not find the folder: ${BASECALLING_DIR}/${ANALYSISMODE_FASTQFOLDERNAME}"$NOFORMAT
+    fi
+  else
+  die $RED"Error: You use $PROGNAME in Analyis mode - This requires the path to the MinKNOW analysis data with '-d'"$NOFORMAT
+  fi
+fi
+
+#main script (default mode= Post-sequencing mode)
+#read run path folder and concatenate all fastq files into one file
+<<'COMMENT'
+FOLDER STRUCTURE FOR POST SEQUENCING MODE
+.
+`-- 20220616_GXB03309_0013  --Experiment
+   `-- 20220616_GXB03309_X1_0013- sample id
+      `-- 20220616_1513_X1_FAT03760_433dbcb8 - folder defined by minknow
+           |-- barcode_alignment_FAT03760_4b9284ed.tsv
+           |-- fast5_fail
+           |-- fast5_pass
+           |-- fastq_fail
+           |-- fastq_pass
+           |-- final_summary_FAT03760_4b9284ed.txt
+           |-- other_reports
+           |-- pore_activity_FAT03760_4b9284ed.csv
+           |-- report_FAT03760_20220616_1518_433dbcb8.html
+           |-- report_FAT03760_20220616_1518_433dbcb8.json
+           |-- report_FAT03760_20220616_1518_433dbcb8.md
+           |-- sample_sheet_FAT03760_20220616_1518_433dbcb8.csv
+           |-- sequencing_summary_FAT03760_4b9284ed.txt
+           `-- throughput_FAT03760_4b9284ed.csv
+COMMENT
+
+
+if [[ -f "$SAMPLESHEET" ]]; then
+  #TODO FIXME: Here where it should be. check if the sequencing run name in all lines of supplied sample sheet are the same. If not reject the sample sheet and die.
+  #the below commands take the path based on the second line only
+  sed -n '2p' $SAMPLESHEET | while IFS=, read -a name; do
+  if [[ ${ANALYSISMODE} != true ]]; then
+    RUN_PATH="$RAWDATAARCHIVE_GRIDION_PATH"/"${name[4]}/${name[3]}/"*"_${name[0]}_"*"_"*"/" ;
+    RUN_PATH=`echo $RUN_PATH`;
+  #else
+  #  RUN_PATH=`echo $RUN_PATH`; #TODO
+  fi
+  for seq_dir in $RUN_PATH; do
+  #concatenate all files and rename
+      if [ -d $seq_dir ];
+      then
+         if [[ ${QUIET} != true ]]; then
+           msg "[`date '+%F %T %Z'`] Found sequencing folder: $seq_dir" ;
+         fi
+         seq_dir=`remove_trailing_slash "${seq_dir}"`
+         #collect guppy_version
+         echo $TIME_FULL >>  ${OUTDIR}/guppy_version.txt
+         echo "Sequencing dir =" $seq_dir >> ${OUTDIR}/guppy_version.txt
+         if [[ ${ANALYSISMODE} != true ]];
+         then
+           SEQ_REPORT="$seq_dir/report_*_*_*.md"
+           SEQ_REPORT=`echo $SEQ_REPORT`
+           SEQ_SUMMARY="$seq_dir/sequencing_summary_*_*.txt"
+           SEQ_SUMMARY=`echo $SEQ_SUMMARY`
+           SEQ_SUMMARY_NAME=`basename $SEQ_SUMMARY`
+           SEQ_SUMMARY_NAME="${SEQ_SUMMARY_NAME%.*}"
+           BARCODE_ALN="$seq_dir/barcode_alignment_*_*.tsv"
+           BARCODE_ALN=`echo $BARCODE_ALN`
+           if [[ -f ${SEQ_REPORT} ]];
+           then
+             grep "guppy_version" $SEQ_REPORT >> ${OUTDIR}/guppy_version.txt
+             echo -e -n "==============\n" >> ${OUTDIR}/guppy_version.txt
+           else
+             msg "[`date '+%F %T %Z'`] $YELLOW ....WARNING: guppy_version could not be parsed for sequencing run $seq_dir"$NOFORMAT
+             echo "guppy_version could not be parsed for sequencing run $seq_dir" >> ${OUTDIR}/guppy_version.txt
+             echo -e -n "==============\n" >> ${OUTDIR}/guppy_version.txt
+           fi
+         #else
+           #msg "analysis mode" #TODO IDEA select the oldest file and grep the 1st 5 lines
+           if [[ ${CHECKQUALITY} = true ]] && [[ -f ${SEQ_SUMMARY} ]] ; then
+             if [[ ${QUIET} != true ]];
+             then
+               msg "[`date '+%F %T %Z'`] Qulality check: Running pycoQC on the run sequencing summary file: ${SEQ_SUMMARY} - $GREEN Be patient!$NOFORMAT"
+             fi
+             PYCOQC_CMD="pycoQC -f $SEQ_SUMMARY -o "${OUTDIR}"/PycoQC_"$SEQ_SUMMARY_NAME".html --quiet --report_title "$SEQ_SUMMARY_NAME"" #-b $BARCODE_ALN
+             #var="[`date '+%F %T %Z'`] ....pycoQC: "
+             eval "$PYCOQC_CMD" > /dev/null 2>&1 || die $RED"\nError: Can not run $PYCOQC_CMD \n $NOFORMAT" #2>&1 | sed "s#^#$var#" #&
+             #echo ""
+             touch "$OUTDIR"/tmp_create_quality_report.success
+           fi
+         fi
+         #concatenate all files and rename
+         sed '/^[[:space:]]*$/d' $SAMPLESHEET  | tail -n +2 | while IFS=, read -a data; do #remove empty lines with sed - discard the header with tail - read lines as data
+           BARCODE_ID=${data[5]}
+           SAMPLE_ID=${data[6]}
+         if [[ -d $seq_dir"/"$FASTQFOLDERNAME"/"${BARCODE_ID} ]];
+         then
+           if [[ -f "${OUTDIR}/${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz ]] && [[ ${MERGE} != true ]];
+           then
+             msg "[`date '+%F %T %Z'`] $YELLOW ....WARNING: Concatenated file already exists: "${OUTDIR}/${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz$NOFORMAT\n....use '--merge' to combine data of different runs to one file"
+           else
+             if [[ ${QUIET} != true ]];
+             then
+               msg "[`date '+%F %T %Z'`] ....concatenating FASTQ data in ${BARCODE_ID} to the file: ${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz""
+             fi
+             count_fastq=`ls -1 "$seq_dir/$FASTQFOLDERNAME/${BARCODE_ID}/"*.fastq.gz 2>/dev/null | wc -l`
+             if [ $count_fastq != 0 ]; then 
+              cat  "$seq_dir/$FASTQFOLDERNAME/${BARCODE_ID}/"*.fastq.gz >>  "${OUTDIR}/${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz;
+              #check if compressed files are ok: https://unix.stackexchange.com/questions/359303/check-validity-of-gz-file
+              #if [[ ${QUIET} != true ]]; then msg "[`date '+%F %T %Z'`] ....Check if file compression is ok: ${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz""; fi
+              gzip -t "${OUTDIR}/${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz 2> /dev/null || die $RED"Error: the compressed file seems corrupted:$NOFORMAT ${OUTDIR}/${SAMPLE_ID}"_"${BARCODE_ID}.fastq.gz\n\n Make sure all *.gz files in the following affected directory are ok. \nUse: gzip -v -t $seq_dir/$FASTQFOLDERNAME/${BARCODE_ID}/*.fastq.gz"
+              #if [[ ${QUIET} != true ]]; then msg "[`date '+%F %T %Z'`] ....File compression is ok: ${SAMPLE_ID}"_"${BARCODE_ID}".fastq.gz""; fi
+             else
+              msg "[`date '+%F %T %Z'`] $YELLOW ....WARNING: "$BARCODE_ID" folder does not have any fastq data. Please check:$NOFORMAT "$seq_dir/$FASTQFOLDERNAME/${BARCODE_ID}/""
+             fi 
+           fi
+           echo -e -n "$SAMPLE_ID\t" >> ${SAMPLE_CONFIG}
+           echo -e -n "${OUTDIR}/${SAMPLE_ID}_${BARCODE_ID}.fastq.gz\n" >> ${SAMPLE_CONFIG}
+         else
+           die $RED"Error: ${seq_dir}"/"$FASTQFOLDERNAME"/"${BARCODE_ID} does not exist"$NOFORMAT
+         fi
+         done
+      else
+        die $RED"Error: Directory $seq_dir does not exists."$NOFORMAT
+      fi
+  done
+done
+touch "$OUTDIR"/tmp_concatenated_fastq_data.success
+fi
+
+
+#clean on success
+if [[ -f "${OUTDIR}/tmp_create_output_directory.success" ]] && [[ -f "${OUTDIR}/tmp_concatenated_fastq_data.success" ]]
+then
+  rm -f "$OUTDIR"/{tmp_create_output_directory.success,tmp_concatenated_fastq_data.success,tmp_create_quality_report.success}
+  msg "Finished - Good bye"
+else
+  msg $RED"\n$PROGNAME encountered a problem and did not complete successfully"$NOFORMAT
+fi
+
+
+#$null > "$DIR_INPUTSAMPLES"/"$TIME"_samples.tsv #"$OUTDIR/samples.tsv"
+#SAMPLEFILE="$DIR_INPUTSAMPLES"/"$TIME"_samples.tsv #"$OUTDIR/samples.tsv"
+#echo -e "$sample\tfastq\t$file\t$R2" >> ${SAMPLEFILE}
+
+
+<<'COMMENT'
+Nanostats
+coverage
+flye -> minimap2 -> medaka 4x -> racon 1x
+
+jsa.np.filter --input ${trimmed} ${params.japsa_args} --output filtered.fastq.gz
+
+qualimap multi-bamqc  -d /home/mostafa.abdel/trails/fastq_test5/2_results_per_sample/N0013-16S0541-D1/4_quality_ont_assembly/multibamqc  -outdir /home/mostafa.abdel/trails/fastq_test5/2_results_per_sample/N0013-16S0541-D1/4_quality_ont_assembly/multibamqc2 -outformat PDF:HTML
+#CheckM
+#unicycler
+#
+sample.yaml: 2022-07-22_1614_samples.yaml
+barcode_alignment export
+sequencing_summary export in the yaml file
+COMMENT

@@ -1,0 +1,90 @@
+"""
+Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+"""
+
+
+def ONT_ASSEMBLY():
+    if config["ONT_ASSEMBLY"] == True:
+        ONT_ASSEMBLY = [
+            expand(assembly_dir_all + "{sample}.fasta", sample=SAMPLES_NP),
+            expand(rules.flye_version.output.version, sample=SAMPLES_NP),
+        ]
+        # if config["short_read_polishing"] == True:
+        #     ONT_ASSEMBLY_QUALITY += [expand(rules.polypolish_version.output[0], sample=SAMPLES_NP)]
+        return ONT_ASSEMBLY
+    else:
+        return []
+
+
+rule run_flye_assembly:
+    input:
+        read=rules.run_filtlong.output.filtered_reads,
+    output:
+        flye_dir=directory(results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye"),
+        flye_assembly_fasta=results_per_sample_dir
+        + "{sample}/2_flye_assembly_ont/flye/assembly.fasta",
+    threads: 32
+    conda:
+        envs_dir + "flye.yaml"
+    message:
+        "Executing flye assembler on {wildcards.sample} - This may take a while"
+    log:
+        results_per_sample_dir + "{sample}/2_flye_assembly_ont/{sample}_flye.log",
+    priority: 10
+    params:
+        flye_polishing_iterartions="-i " + str(config["flye_polishing_iterartions"])
+        if config["flye_polishing_iterartions"]
+        else "",
+        flye_arguments=config["flye_arguments"],
+    shell:
+        """
+        flye {params.flye_arguments} -t {threads} \
+            --nano-hq {input.read} \
+            -o {output.flye_dir} \
+            {params.flye_polishing_iterartions}  2>&1 | tee {log} >/dev/null
+        """
+
+
+rule copy_flye_data:
+    input:
+        flye_dir=rules.run_flye_assembly.output.flye_dir,
+        flye_final_assembly=rules.run_flye_assembly.output.flye_assembly_fasta,
+    output:
+        flye_final_assembly=results_per_sample_dir
+        + "{sample}/2_flye_assembly_ont/flye_assembly.fasta",
+        flye_info=results_per_sample_dir + "{sample}/2_flye_assembly_ont/assembly_info.txt",
+        flye_graph=results_per_sample_dir + "{sample}/2_flye_assembly_ont/assembly_graph.gfa",
+    conda:
+        envs_dir + "flye.yaml"
+    log:
+        results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye.log",
+    params:
+        assembly_dir=directory(results_per_sample_dir + "{sample}/2_flye_assembly_ont"),
+    shell:
+        """
+        cp {input.flye_dir}/assembly.fasta {output.flye_final_assembly}
+        cp {input.flye_dir}/assembly_info.txt {output.flye_info}
+        cp {input.flye_dir}/assembly_graph.gfa {output.flye_graph}
+        cp {input.flye_dir}/flye.log {log}
+        """
+
+
+rule flye_version:
+    output:
+        version=results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye_version.fasta",
+    conda:
+        envs_dir + "flye.yaml"
+    shell:
+        """
+        echo -ne "flye " > {output.version} && flye --version >> {output.version}
+        """

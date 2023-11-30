@@ -106,21 +106,20 @@ to_lowercase() {
 
 cleanup() {
   exit_code=$?
+  echo -e "log info has been saved to: $LOG"
 
   # move the log file to the created output directory
-  if [[ ${exit_code} == 0 ]]; then
+  if [[ $exit_code == 0 ]]; then
     mv "$LOG" "$OUTDIR"/ 2>/dev/null || true
     timeout 1 rm "$OUTDIR"/{tmp_create_output_directory.success,tmp_create_quality_report.success,tmp_concatenated_fastq_data.success} 2>/dev/null || true
   fi
 
-  if [[ ${exit_code} != 0 ]]; then
+  if [[ $exit_code != 0 ]]; then
     timeout 1 rm "$OUTDIR"/{tmp_create_output_directory.success,tmp_create_quality_report.success,tmp_concatenated_fastq_data.success} 2>/dev/null || true
     timeout 1 rm -d "$OUTDIR" 2>/dev/null || true
   fi
 
-  echo -e "log info has been saved to: $LOG"
   unset PATH
-
 }
 
 #handle interrupt signal (SIGINT), termination signal (SIGTERM), errors
@@ -170,11 +169,10 @@ check_version() { #software current_version required_version status
   local software="$1"
   local current_version="$2"
   local required_version="$3"
-  #local status="$4"
 
   if [ "$(printf '%s\n' "$required_version" "$current_version" | sort --version-sort | head -n1)" = "$required_version" ]; then
     msg "----will use "$software" - $(which "$software") | Version $current_version"
-    local status="success"
+    status="success"
   else
     die "You have $software version '$current_version'. $PROGNAME requires version >= '$required_version'"
   fi
@@ -182,21 +180,40 @@ check_version() { #software current_version required_version status
 
 check_dep() {
   #required software
-  local software="pigz dorado seqkit csvtk" #sed tail tr 
+  local software="pigz seqkit csvtk dorado" #sed tail tr 
   #required versions
   required_pigz="2.3.4"
-  required_snakemake="7.15.1"
   required_seqkit="2.3.0"
-  required_csvtk="0.26.0"
+  required_csvtk="0.29.0"
+  required_dorado="0.4.3"
 
   #check software are there
-  for software in $software; do
-    if ! command -v ${software} >/dev/null; then
-      die "Some dependencies are missing\nCheck if "${software}" is installed and is in your \$PATH"
+  for exe in $software; do
+    if ! command -v "$exe" >/dev/null; then
+      die "Some dependencies are missing\nCheck if '$exe' is installed and is in your \$PATH"
     else
       INSTALL_STATUS="success"
     fi
   done
+
+  #check versions are ok
+  check_version pigz $current_pigz $required_pigz 
+  PIGZ_STATUS="$status"
+  check_version seqkit $current_seqkit $required_seqkit 
+  SEQKIT_STATUS="$status"
+  check_version csvtk $current_csvtk $required_csvtk 
+  CSVTK_STATUS="$status"
+  check_version dorado $current_dorado $required_dorado 
+  DORADO_STATUS="$status"
+
+  #ok message
+  if [[ $INSTALL_STATUS == "success" && 
+        $PIGZ_STATUS="success" && 
+        $SEQKIT_STATUS="success" && 
+        $CSVTK_STATUS="success" && 
+        $DORADO_STATUS="success" ]]  ; then
+      msg "$PROGNAME dependencies are ok"
+  fi
 }
 
 #activate colors
@@ -224,8 +241,8 @@ AGGREGATE=true
 DRYRUN=false
 
 # data directories 
-# RAWDATAARCHIVE_GRIDION_PATH="/home/mostafa.abdel/tmp/GridIon/"
 RAWDATAARCHIVE_GRIDION_PATH="/data/RawDataArchive/GridIon/"
+# RAWDATAARCHIVE_GRIDION_PATH="/home/mostafa.abdel/tmp/GridIon/"
 DORADO_MODEL="/home/mostafa.abdel/tools/dorado-0.4.3_models/dna_r10.4.1_e8.2_400bps_sup@v4.2.0/"
 BASECALLING_DIR=
 
@@ -288,14 +305,16 @@ usage() {
   msg_ns ""
   msg_wp "   -bc  --single_basecalling  Perform singleplex basecalling & demultiplexing with dorado using the superaccurate model for R10.4.1 flowcells (default: False)"
   msg_wp "   -dup --duplex_basecalling  Perform duplex basecalling & demultiplexing with dorado using the superaccurate model for R10.4.1 flowcells (default: False)"
+  # msg_wp "   --no-multiplex             DO NOT perform Barcode demultiplexing with dorado. All barcodes & unclassified will be merged in one sample"
   msg_wp "   -Q   --check_quality       Perform quality assurance on ONT data with $quality_steps  (default: False)"
   msg_wp "   --aggregate                DO NOT perform basecalling and just collect the fastq data produced from the $ibiz_ont_device device (default: True) - will be skipped if basecalling is set to true"
   msg_wp "   --merge                    (used with '--aggregate') - FASTQ data to be aggregated are saved in multiple folders of same experiment/sample (e.g. previous incomplete runs) (default: True)"
   msg_wp "   --analyis-mode             (CURRENTLY IGNORED) Data to be merged are the \"again\" basecalled data from $ibiz_ont_device - see $PROGNAME DESCRIPTION above (default: False)"
   msg_wp "   --input-directory          (CURRENTLY IGNORED) Parent directory where the $ibiz_ont_device basecalling data were saved. Required only with '--analyis-mode', otherwise ignored"
-  msg_wp "   -q, --quiet                Suppress $PROGNAME messages. Report only warnings and errors (default: False)"
-  msg_wp "   --dry-run                  Display commands without execution (default: False)"
-  msg_wp "   --no-color                 Do not use a colored output (default: False)"
+  # msg_wp "   -q, --quiet                Suppress $PROGNAME messages. Report only warnings and errors (default: False)"
+  msg_wp "   -n, --dry-run              Display commands without execution (default: False)"
+  msg_wp "   --check_dep                Check if dependencies are installed and correctly configured, then exit"
+  # msg_wp "   --no-color                 Do not use a colored output (default: False)"
   msg_wp "   -h, --help                 Show this help and exit"
   msg_wp "   --version                  Show $PROGNAME's version number and exit"
   msg_ns ""
@@ -368,9 +387,14 @@ while [[ $# -gt 0 ]]
           QUIET=true
           shift
           ;;
-    --dry-run)
+    -n | --dry-run)
           DRYRUN=true
           shift
+          ;;
+    --check_dep)
+          msg "$PROGNAME will check if dependencies are ok..."
+          check_dep
+          exit 0
           ;;
     --no-color)
           NO_COLOR=true
@@ -422,7 +446,7 @@ check_dep || die "failed to check $PROGNAME dependencies ...."
 if [[ ! -f "$SAMPLESHEET" ]]; then
   die "You must specify a valid sample sheet, use '-t' \nPlease use $PROGNAME --help to get available options - exit"
 else
-  LineOne=`csvtk head -n 1 -E $SAMPLESHEET`
+  LineOne=`csvtk head -H -n 1 -E $SAMPLESHEET`
   #"position_id,flow_cell_product_code,kit,sample_id,experiment_id,barcode,alias,type"
   if [[ "$LineOne" =~ "$SAMPLESHEETHEADER" ]]; then
       msg "Found sample sheet: $SAMPLESHEET";
@@ -478,9 +502,9 @@ else
   else
     die "Incorrect sample sheet: $SAMPLESHEET\n
     ....Follow this example....\n
-    $SAMPLESHEETHEADER\n
-    $SAMPLESHEETDATAEXAMPLE\n\n
-    Your current sample sheet header reads:\n
+        $SAMPLESHEETHEADER\n
+        $SAMPLESHEETDATAEXAMPLE\n
+    Your current sample sheet header reads:
     $LineOne\n" ;
   fi
 fi
@@ -566,9 +590,9 @@ COMMENT
 #
 if [[ $SINGLE_BASECALLING == true || $DUPLEX_BASECALLING == true ]]; then
   #sanitize the sample sheet for empty rows
-  SHEET_TEMPORARY=$(mktemp)
-  msg "Creating a temporary sanitized sample sheet"
-  SAN_CMD="csvtk head -n 100 --ignore-empty-row  $SAMPLESHEET -o $SHEET_TEMPORARY" #-n 100 number of lines - skip empty and commented lines
+  # SHEET_TEMPORARY=$(mktemp)
+  msg "Writing a sanitized sample sheet: $OUTDIR/"$TIME"_sample_sheet.csv"
+  SAN_CMD="csvtk head -n 1000 --ignore-empty-row  $SAMPLESHEET -o $OUTDIR/"$TIME"_sample_sheet.csv" #-n 100 number of lines - skip empty and commented lines
   msg "$SAN_CMD"
   if [[ $DRYRUN != true ]]; then
     eval "$SAN_CMD" || die "Failed to create a sanitized sample sheet\nFailed command:\n$SAN_CMD"
@@ -578,7 +602,7 @@ if [[ $SINGLE_BASECALLING == true || $DUPLEX_BASECALLING == true ]]; then
   DORADO_VERSION=$(dorado --version 2>&1 || true)
   if [[ $SINGLE_BASECALLING == true && $DUPLEX_BASECALLING != true ]]; then #only do singleplex if 
     msg "Running dorado version $DORADO_VERSION for singleplex basecalling - This will take a while"
-    BASECALL_CMD="dorado basecaller --kit-name $KIT_NAME --sample-sheet $SHEET_TEMPORARY -r $DORADO_MODEL $RAWDATAARCHIVE_GRIDION_PATH/$EXPERIMENT_ID > $OUTDIR/calls.bam"
+    BASECALL_CMD="dorado basecaller --kit-name $KIT_NAME --sample-sheet $OUTDIR/"$TIME"_sample_sheet.csv -r $DORADO_MODEL $RAWDATAARCHIVE_GRIDION_PATH/$EXPERIMENT_ID > $OUTDIR/calls.bam"
     msg "$BASECALL_CMD"
     if [[ $DRYRUN != true ]]; then
       eval "$BASECALL_CMD" || die "Failed to run 'dorado basecall'\nFailed command:\n$BASECALL_CMD"
@@ -595,7 +619,7 @@ if [[ $SINGLE_BASECALLING == true || $DUPLEX_BASECALLING == true ]]; then
   fi
 
   msg "Running dorado version $DORADO_VERSION for demultiplexing"
-  DEMUX_CMD="dorado demux $OUTDIR/calls.bam --sample-sheet $SHEET_TEMPORARY --output-dir $OUTDIR --kit-name $KIT_NAME --emit-fastq"
+  DEMUX_CMD="dorado demux $OUTDIR/calls.bam --sample-sheet $OUTDIR/"$TIME"_sample_sheet.csv --output-dir $OUTDIR --kit-name $KIT_NAME --emit-fastq"
   msg "$DEMUX_CMD"
   if [[ $DRYRUN != true ]]; then
     eval "$DEMUX_CMD" || die "Failed to run 'dorado demux'\nFailed command:\n$DEMUX_CMD"
@@ -688,8 +712,9 @@ fi
 
 
 if [[ $CHECKQUALITY = true ]]; then
-    msg "Collecting stats for the generated fastq data"            
-    STATS_CMD="seqkit stats -a -b -j 64 -T --quiet $OUTDIR/*.fastq.gz | csvtk rename -t -f num_seqs,sum_len,Q2 -n total_reads,total_sequences,median_length | csvtk cut -t -f -2,-3,-9,-11,-12 | csvtk pretty -t -S plain -o $OUTDIR/fastq_reads_stats.txt"
+    msg "Collecting stats for the generated fastq data"
+    OUT_STATS="$TIME"_fastq_stats.txt          
+    STATS_CMD="seqkit stats -a -b -j 64 -T --quiet $OUTDIR/*.fastq.gz | csvtk rename -t -f num_seqs,sum_len,Q2 -n total_reads,total_sequences,median_length | csvtk cut -t -f -2,-3,-9,-11,-12 | csvtk pretty -t -S plain -o $OUTDIR/$OUT_STATS"
     msg "$STATS_CMD"
     if [[ $DRYRUN != true ]]; then
       eval "$STATS_CMD" 2>/dev/null || die "Can not run $STATS_CMD"

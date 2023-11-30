@@ -1,0 +1,6 @@
+channels:
+  - bioconda
+dependencies:
+  - seqkit =2.3.0
+  - bioawk =1.0
+

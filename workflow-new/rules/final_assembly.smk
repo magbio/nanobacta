@@ -1,0 +1,65 @@
+"""
+Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+"""
+
+
+def final_assembly():
+    if config["ROTATION"] == True:
+        return rules.rotate_genome.output.contigs
+    elif config["short_read_polishing"] == True:
+        return rules.polypolish_assembly_rename.output.assembly
+    elif config["long_read_polishing"] == True:
+        return rules.run_medaka_polish.output.medaka_assembly_polish
+    else:
+        return rules.copy_flye_data.output.flye_final_assembly
+
+
+contaminated_sequences = os.path.join(workflow_dir, "../data/DCS.fa")
+
+
+rule clean_assemblies_from_dcs:
+    input:
+        contig=final_assembly(),
+        db=contaminated_sequences,
+    output:
+        bam=temp(results_per_sample_dir + "{sample}/4_genome_clean/{sample}_map.bam"),
+        clean=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_clean.fasta",
+        contam=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_dcs.fasta",
+    conda:
+        envs_dir + "mapping.yaml"
+    shell:
+        """
+        minimap2 -a -x asm5 -N 5 --secondary=no -t {threads} {input.db} {input.contig} | 
+            samtools view -bhS -@ {threads} -o {output.bam}
+
+        samtools view -h -@{threads} -F 4 {output.bam} | 
+            samtools sort -@ {threads} | 
+            samtools fastq -@ {threads}  | 
+            seqkit fq2fa -o {output.contam}
+
+        samtools view -h -@{threads} -f 4 {output.bam} | 
+            samtools sort -@ {threads} | 
+            samtools fastq -@ {threads}  | 
+            seqkit fq2fa -o {output.clean}
+        """
+
+
+rule final_assembly:
+    input:
+        final_assembly()
+        if not config["clean_assemblies_from_dcs"]
+        else rules.clean_assemblies_from_dcs.output.clean,
+    output:
+        final_polished=assembly_dir_all + "{sample}.fasta",
+    shell:
+        "cp {input} {output}"

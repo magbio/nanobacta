@@ -1,6 +1,6 @@
 snakemake_dir: /home/mostafa.abdel/aProjects/git/nanobacta/workflow-new/
 working_dir: /home/mostafa.abdel/tmp/results_test_nanobacta/
-samples: /home/mostafa.abdel/tmp/results_test_nanobacta/test_nanobacta/2023-11-14_1725_sample_table.csv
+samples: /home/mostafa.abdel/aProjects/git/nanobacta/test/2023-11-14_1725_sample_table.csv
 referenceseeker_database: /data/Datenbanken/referenceseekerDB/bacteria-refseq
 
 #MODULES
@@ -35,8 +35,9 @@ medaka_model: r1041_e82_400bps_sup_v4.2.0 #r104_e81_sup_g610
 short_read_polishing: True
 polypolish_iteration: 1
 
-#decontamination
-clean_assemblies_from_dcs: True 
+#cleanassemblies & decontamination from dcs
+clean_assemblies: True
+coverage_cutoff: 10 
 
 #assembly qulaity evaluation
 qualimap_arguments: --java-mem-size=5G #2G

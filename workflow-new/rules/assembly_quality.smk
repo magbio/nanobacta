@@ -12,10 +12,16 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
-"""
-Assembly quality check
-qualimap (mapping with minimap2 then qualimap)
-"""
+
+def which_assembly():
+    if config["ROTATION"] == True:
+        return rules.rotate_genome.output.contigs
+    elif config["short_read_polishing"] == True:
+        return rules.polypolish_assembly_rename.output.assembly
+    elif config["long_read_polishing"] == True:
+        return rules.run_medaka_polish.output.medaka_assembly_polish
+    else:
+        return rules.copy_flye_data.output.flye_final_assembly
 
 
 def ONT_ASSEMBLY_QUALITY():
@@ -30,10 +36,15 @@ def ONT_ASSEMBLY_QUALITY():
         return []
 
 
+"""
+Assembly quality check
+qualimap (mapping with minimap2 then qualimap)
+"""
+
 rule minimap2_mapping:
     input:
         read=lambda wildcards: get_nanopore_fastq(wildcards),
-        final_polished=assembly_dir_all + "{sample}.fasta",
+        assembly=which_assembly(),
     output:
         mapping_bam=temp(results_per_sample_dir + "{sample}/4_quality_ont_assembly/{sample}.bam"),
     threads: 32
@@ -41,7 +52,7 @@ rule minimap2_mapping:
         envs_dir + "mapping.yaml"
     shell:
         """
-        minimap2 -t {threads} -ax map-ont {input.final_polished} {input.read} | 
+        minimap2 -t {threads} -ax map-ont {input.assembly} {input.read} | 
             samtools view -hb -@ {threads} | 
             samtools sort -@ {threads} -o {output.mapping_bam}
         """

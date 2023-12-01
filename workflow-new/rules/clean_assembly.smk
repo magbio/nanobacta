@@ -13,23 +13,12 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 """
 
 
-def final_assembly():
-    if config["ROTATION"] == True:
-        return rules.rotate_genome.output.contigs
-    elif config["short_read_polishing"] == True:
-        return rules.polypolish_assembly_rename.output.assembly
-    elif config["long_read_polishing"] == True:
-        return rules.run_medaka_polish.output.medaka_assembly_polish
-    else:
-        return rules.copy_flye_data.output.flye_final_assembly
-
-
 contaminated_sequences = os.path.join(workflow_dir, "../data/DCS.fa")
 
 
 rule clean_assemblies_from_dcs:
     input:
-        contig=final_assembly(),
+        contig=which_assembly(),
         db=contaminated_sequences,
     output:
         bam=temp(results_per_sample_dir + "{sample}/4_genome_clean/{sample}_map.bam"),
@@ -53,12 +42,30 @@ rule clean_assemblies_from_dcs:
             seqkit fq2fa -o {output.clean}
         """
 
+rule filter_assembly_for_coverage:
+    input:
+        contig=rules.clean_assemblies_from_dcs.output.clean,
+        coverage=rules.copy_qualimap_output.output.coverage_per_contig,
+    output:
+        high_cov_fasta=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.fasta",
+        hugh_cov_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.txt",
+    conda:
+        envs_dir + "mapping.yaml"
+    params: 
+        coverage_cutoff=str(config["coverage_cutoff"])
+    shell:
+        """
+        csvtk filter2 -t -f ' $mean_coverage > {params.coverage_cutoff} ' {input.coverage} | 
+        csvtk cut -t -f contig_nr | csvtk del-header  -o {output.hugh_cov_names}
+
+        seqkit grep -f {output.hugh_cov_names} {input.contig} -o {output.high_cov_fasta}
+        """
 
 rule final_assembly:
     input:
-        final_assembly()
-        if not config["clean_assemblies_from_dcs"]
-        else rules.clean_assemblies_from_dcs.output.clean,
+        which_assembly()
+        if not config["clean_assemblies"]
+        else rules.filter_assembly_for_coverage.output.high_cov_fasta,
     output:
         final_polished=assembly_dir_all + "{sample}.fasta",
     shell:

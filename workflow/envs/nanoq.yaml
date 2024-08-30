@@ -1,4 +1,5 @@
 channels:
   - bioconda
+  - conda-forge
 dependencies:
-  - nanoq =0.9.0
+  - nanoq =0.10.0

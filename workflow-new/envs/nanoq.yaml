@@ -1,4 +1,0 @@
-channels:
-  - bioconda
-dependencies:
-  - nanoq =0.10.0

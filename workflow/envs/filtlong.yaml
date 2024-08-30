@@ -4,4 +4,6 @@ channels:
 dependencies:
   - filtlong =0.2.1
   - libgcc-ng =13.1.0 
+  - pigz  =2.6
+
 

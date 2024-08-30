@@ -1,4 +1,0 @@
-channels:
-  - bioconda
-dependencies:
-  - medaka  =1.11.1

@@ -13,7 +13,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 """
 
 
-contaminated_sequences = os.path.join(workflow_dir, "../data/DCS.fa")
+contaminated_sequences = os.path.join(workflow_dir, "data/DCS.fa")
 
 
 rule clean_assemblies_from_dcs:
@@ -24,41 +24,47 @@ rule clean_assemblies_from_dcs:
         bam=temp(results_per_sample_dir + "{sample}/4_genome_clean/{sample}_map.bam"),
         clean=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_clean.fasta",
         contam=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_dcs.fasta",
+        contam_contig_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_dcs.txt",
     conda:
         envs_dir + "mapping.yaml"
+    params:
+        minimap2_params = ""  
+    log:
+        results_per_sample_dir + "{sample}/4_genome_clean/filtering.log",
     shell:
         """
-        minimap2 -a -x asm5 -N 5 --secondary=no -t {threads} {input.db} {input.contig} | 
+        minimap2 -a -x asm5 --secondary=no -t {threads} {params.minimap2_params} {input.db} {input.contig} 2>>{log} | 
             samtools view -bhS -@ {threads} -o {output.bam}
 
         samtools view -h -@{threads} -F 4 {output.bam} | 
             samtools sort -@ {threads} | 
             samtools fastq -@ {threads}  | 
-            seqkit fq2fa -o {output.contam}
+            seqkit fq2fa | seqkit seq -M 5000 -o {output.contam} #the maximum contig length to consider contamination is 5000
+        
+        seqkit seq -n {output.contam} -o {output.contam_contig_names}
 
-        samtools view -h -@{threads} -f 4 {output.bam} | 
-            samtools sort -@ {threads} | 
-            samtools fastq -@ {threads}  | 
-            seqkit fq2fa -o {output.clean}
+        seqkit grep -v -n -f {output.contam_contig_names} {input.contig} -o {output.clean}
         """
 
 rule filter_assembly_for_coverage:
     input:
         contig=rules.clean_assemblies_from_dcs.output.clean,
         coverage=rules.copy_qualimap_output.output.coverage_per_contig,
+        contam_contig_names = rules.clean_assemblies_from_dcs.output.contam_contig_names,
     output:
         high_cov_fasta=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.fasta",
-        hugh_cov_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.txt",
+        high_cov_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.txt",
     conda:
         envs_dir + "mapping.yaml"
     params: 
-        coverage_cutoff=str(config["coverage_cutoff"])
+        coverage_cutoff=str(config["coverage_cutoff"]) if config["coverage_cutoff"] else "0",
+        length_cutoff=str(config["length_cutoff"]) if config["length_cutoff"] else "0"
     shell:
         """
         csvtk filter2 -t -f ' $mean_coverage > {params.coverage_cutoff} ' {input.coverage} | 
-        csvtk cut -t -f contig_nr | csvtk del-header  -o {output.hugh_cov_names}
+        csvtk cut -t -f contig_nr | csvtk grep -tH  -v -P {input.contam_contig_names} | csvtk del-header  -o {output.high_cov_names}
 
-        seqkit grep -f {output.hugh_cov_names} {input.contig} -o {output.high_cov_fasta}
+        seqkit grep -f {output.high_cov_names} {input.contig} | seqkit seq -m {params.length_cutoff} -o {output.high_cov_fasta}
         """
 
 rule final_assembly:

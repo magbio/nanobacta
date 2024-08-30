@@ -14,7 +14,6 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 """
 These rules aim to collect the circular status of the assembled contigs from flye output
-
 """
 
 
@@ -47,13 +46,22 @@ rule collect_flye_summaries:
         csvtk concat -t {input} -o {output[0]}
         """
 
+rule qualimap_highcov_contig:
+    input:
+        cov = rules.copy_qualimap_output.output.coverage_per_contig,
+        hcov = rules.filter_assembly_for_coverage.output.high_cov_names,
+    output:
+        tsv = results_per_sample_dir + "{sample}/4_quality_ont_assembly/high_coverage_contig.tsv",
+    conda:
+        envs_dir + "csvtk.yaml"
+    shell:
+        """
+        csvtk grep -t -f 2 -P {input.hcov} {input.cov} > {output.tsv}
+        """
 
 rule collect_qualimap_coverage_per_contig:
     input:
-        expand(
-            results_per_sample_dir + "{sample}/4_quality_ont_assembly/coverage_per_contig.tsv",
-            sample=SAMPLES_NP,
-        ),
+        expand(rules.qualimap_highcov_contig.output, sample=SAMPLES_NP),
     output:
         tsv=results_all_samples_dir + "coverage_per_contig_combined.tsv",
     conda:
@@ -66,7 +74,7 @@ rule collect_qualimap_coverage_per_contig:
 
 rule collect_coverage_per_contig:
     input:
-        rules.collect_qualimap_coverage_per_contig.output[0],
+        rules.collect_qualimap_coverage_per_contig.output.tsv,
         rules.collect_flye_summaries.output[0] if len(samplesheet["sample"]) > 1 else [],
     output:
         tsv=results_all_samples_dir + "coverage_per_contig.tsv",

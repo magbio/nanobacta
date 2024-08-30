@@ -17,10 +17,19 @@ def ONT_ASSEMBLY():
     if config["ONT_ASSEMBLY"] == True:
         ONT_ASSEMBLY = [
             expand(assembly_dir_all + "{sample}.fasta", sample=SAMPLES_NP),
-            expand(rules.flye_version.output.version, sample=SAMPLES_NP),
+            rules.flye_version.output.version
         ]
-        # if config["short_read_polishing"] == True:
-        #     ONT_ASSEMBLY_QUALITY += [expand(rules.polypolish_version.output[0], sample=SAMPLES_NP)]
+        if config["LONG_READ_POLISH"] == True:
+            ONT_ASSEMBLY.append(
+                rules.medaka_version.output.version
+                )
+        if config["SHORT_READ_POLISH"] == True:
+            ONT_ASSEMBLY.append(
+                [
+                    expand(rules.polypolish_version.output.version, sample=SAMPLES_NP), 
+                    rules.pypolca_version.output.version
+                    ]
+                    )
         return ONT_ASSEMBLY
     else:
         return []
@@ -42,16 +51,12 @@ rule run_flye_assembly:
         results_per_sample_dir + "{sample}/2_flye_assembly_ont/{sample}_flye.log",
     priority: 10
     params:
-        flye_polishing_iterartions="-i " + str(config["flye_polishing_iterartions"])
-        if config["flye_polishing_iterartions"]
-        else "",
-        flye_arguments=config["flye_arguments"],
+        flye_args=config["flye_args"] if config["flye_args"] is not None else "",
     shell:
         """
-        flye {params.flye_arguments} -t {threads} \
+        flye {params.flye_args} -t {threads} \
             --nano-hq {input.read} \
-            -o {output.flye_dir} \
-            {params.flye_polishing_iterartions}  2>&1 | tee {log} >/dev/null
+            -o {output.flye_dir} 2>&1 | tee {log} >/dev/null
         """
 
 
@@ -81,7 +86,7 @@ rule copy_flye_data:
 
 rule flye_version:
     output:
-        version=results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye_version.fasta",
+        version=results_all_samples_dir + "versions/flye_version.txt",
     conda:
         envs_dir + "flye.yaml"
     shell:

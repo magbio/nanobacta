@@ -18,10 +18,10 @@ Rotate assembly with dnaapler
 """
 
 def rotate_genome_input():
-    if config["short_read_polishing"] == True: 
-        return rules.polypolish_assembly_rename.output.assembly 
-    elif config["long_read_polishing"] == True: 
-        return rules.run_medaka_polish.output[3] 
+    if config["SHORT_READ_POLISH"] == True: 
+        return rules.polish_w_pypolca.output.assembly 
+    elif config["LONG_READ_POLISH"] == True: 
+        return rules.run_medaka_polish.output.medaka_assembly_polish 
     else:
         return rules.copy_flye_data.output.flye_final_assembly
 

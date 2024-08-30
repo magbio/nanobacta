@@ -1,4 +1,5 @@
 channels:
   - bioconda
+  - conda-forge
 dependencies:
-  - flye  =2.9.2
+  - flye  ==2.9.4

@@ -1,4 +1,5 @@
 channels:
   - bioconda
+  - conda-forge
 dependencies:
-  - pycoqc  =2.5.2
+  - dnaapler = 0.4.0

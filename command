@@ -1,1 +1,2 @@
-snakemake --snakefile nanobacta.smk --cores 64 --use-conda --keep-going --rerun-incomplete --conda-prefix /home/mostafa.abdel/aProjects/gitProjects/nanoporeToolkit/condaenvs/ --conda-frontend mamba -p -n
+snakemake --snakefile /home/mostafa.abdel/aProjects/git/nanobacta/workflow/Snakefile --cores 64 --use-conda --keep-going --rerun-incomplete --conda-frontend mamba --configfile /home/mostafa.abdel/aProjects/AG180/trichomonas/results_27_06_2023/1_input_samples/2023-06-27_1438_samples_config.yaml -p
+#XX snakemake --snakefile nanobacta.smk --cores 64 --use-conda --keep-going --rerun-incomplete --conda-prefix /home/mostafa.abdel/aProjects/gitProjects/nanoporeToolkit/condaenvs/ --conda-frontend mamba -p -n

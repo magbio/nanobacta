@@ -1,4 +1,0 @@
-sample,data_type,illumina_read1,illumina_read2,nanopore,genome
-16S0523,hybrid,/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0523_S1_L001_R1_001.fastq.gz,/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0523_S1_L001_R2_001.fastq.gz,/data/AGr150/RawData/Nanopore/20220701_GXB03309_0019/N0019-16S0523-D1_barcode09.fastq.gz,
-22S0192,nanopore,,,/data/AGr150/RawData/Nanopore/20220629_GXB03309_0017/N0017-22S0192-D1_barcode03.fastq.gz,
-16S0527,pairedend,/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0527_S5_L001_R1_001.fastq.gz,/data/AGr150/RawData/Illumina/180522_M05407_0009_000000000-BNMB2/16S0527_S5_L001_R2_001.fastq.gz,,

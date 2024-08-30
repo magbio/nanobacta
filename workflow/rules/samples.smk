@@ -1,7 +1,5 @@
 """
-MIT License
-
-Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de); Clostyper (https://gitlab.com/FLI_Bioinfo/clostyper)
+Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 
@@ -16,13 +14,13 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 def SAMPLENAMES():
-    return rules.sample_list.output[0],
+    return rules.sample_list.output.sample_list,
 
 
 """
 isolates.txt
 """
-names = (expand("{sample}", sample=sample))
+names = (expand("{sample}", sample=SAMPLES_NP))
 isolates = [names]
 
 

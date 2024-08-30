@@ -1,6 +1,0 @@
-channels:
-  - bioconda
-dependencies:
-  - krocus  =1.0.3
-
-

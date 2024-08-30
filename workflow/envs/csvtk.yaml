@@ -1,4 +1,5 @@
 channels:
   - bioconda
+  - conda-forge
 dependencies:
-  - csvtk =0.24.0
+  - csvtk =0.28.0

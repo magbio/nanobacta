@@ -13,20 +13,21 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 """
 
 
-def ONT_QUALITY():
-    if config["ONT_QUALITY"] == True:
+def READ_QUALITY():
+    if config["READ_QUALITY"] == True:
         QC = [rules.collect_nanoq.output.tsv]
-        if config["porechop_adatpter_trimming"] == True:
+        QC.append(rules.nanoq_version.output.version)
+        if config["use_porechop"] == True:
             QC.append(
                 [
-                    expand(rules.run_porechop.output.trimmed_reads, sample=SAMPLES_NP),
-                    expand(rules.porechop_version.output.version, sample=SAMPLES_NP),
+                    # expand(rules.run_porechop.output.trimmed_reads, sample=SAMPLES_NP),
+                    rules.porechop_version.output.version
                 ]
             )
         QC.append(
             [
                 expand(rules.run_filtlong.output.filtered_reads, sample=SAMPLES_NP),
-                expand(rules.filtlong_version.output.version, sample=SAMPLES_NP),
+                rules.filtlong_version.output.version
             ]
         )
         return QC
@@ -44,7 +45,6 @@ rule run_nanoq:
         read=lambda wildcards: get_nanopore_fastq(wildcards),
     output:
         stats=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.txt"),
-        version=results_per_sample_dir + "{sample}/1_quality_ont_reads/nanoq_version.txt",
         stats_tsv=results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.tsv",
     threads: 16
     conda:
@@ -56,6 +56,16 @@ rule run_nanoq:
             csvtk mutate2 -t -e " '{wildcards.sample}' " -n sample  | 
             csvtk cut -t -f sample,reads,bases,n50,longest,shortest,mean_length,median_length,mean_quality,median_quality \
                 -o {output.stats_tsv}
+        """
+
+
+rule nanoq_version:
+    output:
+        version=results_all_samples_dir + "versions/nanoq_version.txt",
+    conda:
+        envs_dir + "nanoq.yaml"
+    shell:
+        """
         nanoq --version > {output.version}
         """
 
@@ -82,11 +92,11 @@ quality filtering
 """
 
 
-rule run_porechop:  #this tool is no longer supported - trim adaptor with guppy
+rule run_porechop:
     input:
         read=lambda wildcards: get_nanopore_fastq(wildcards),
     output:
-        trimmed_reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/trimmed.fastq",
+        trimmed_reads=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/trimmed.fastq"),
     threads: 16
     conda:
         envs_dir + "porechop.yaml"
@@ -95,7 +105,7 @@ rule run_porechop:  #this tool is no longer supported - trim adaptor with guppy
     log:
         results_per_sample_dir + "{sample}/1_quality_ont_reads/porechop.log",
     params:
-        porechop_args=config["porechop_args"],
+        porechop_args=config["porechop_args"] if config["porechop_args"] is not None else '',
     shell:
         """
         porechop {params.porechop_args} -t {threads} \
@@ -106,7 +116,7 @@ rule run_porechop:  #this tool is no longer supported - trim adaptor with guppy
 
 rule porechop_version:
     output:
-        version=results_per_sample_dir + "{sample}/1_quality_ont_reads/porechop_version.txt",
+        version=results_all_samples_dir + "versions/porechop_version.txt",
     conda:
         envs_dir + "porechop.yaml"
     shell:
@@ -118,10 +128,10 @@ rule porechop_version:
 rule run_filtlong:  #filter for long reads
     input:
         rules.run_porechop.output.trimmed_reads
-        if config["porechop_adatpter_trimming"] == True
+        if config["use_porechop"] == True
         else lambda wildcards: get_nanopore_fastq(wildcards),
     output:
-        filtered_reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/filtered.fastq",
+        filtered_reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/filtered.fastq.gz",
     threads: 16
     conda:
         envs_dir + "filtlong.yaml"
@@ -130,38 +140,40 @@ rule run_filtlong:  #filter for long reads
     log:
         results_per_sample_dir + "{sample}/1_quality_ont_reads/filtlong.log",
     params:
-        filtlong_min_length=str(config["filtlong_min_length"]),
-        filtlong_keep_percent=str(config["filtlong_keep_percent"]),
-        filtlong_arguments=config["filtlong_arguments"],
+        filtlong_args=config["filtlong_args"] if config["filtlong_args"] is not None else '',
     shell:
         """
-        filtlong {params.filtlong_arguments} \
-            --min_length {params.filtlong_min_length} \
-            --keep_percent {params.filtlong_keep_percent} \
-            {input} > {output.filtered_reads} 2> {log} 
-        """
-
-
-rule compress_filtlong_fastq:
-    input:
-        rules.run_filtlong.output.filtered_reads,
-    output:
-        compress=results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}_filtlong.fastq.gz",
-    threads: 4
-    conda:
-        envs_dir + "pigz.yaml"
-    shell:
-        """
-        pigz --fast -p {threads} {input} > {output.compress}
+        filtlong {params.filtlong_args} \
+            {input} 2> {log} | pigz > {output.filtered_reads}  
         """
 
 
 rule filtlong_version:
     output:
-        version=results_per_sample_dir + "{sample}/1_quality_ont_reads/filtlong_version.txt",
+        version=results_all_samples_dir + "versions/filtlong_version.txt",
     conda:
         envs_dir + "filtlong.yaml"
     shell:
         """
         filtlong --version &> {output}
         """
+
+
+rule trim_short_reads:
+    input:
+        sample = lambda wildcards: [get_illumina_r1(wildcards), get_illumina_r2(wildcards)]
+    output:
+        trimmed=[
+            temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}.1.fastq"), 
+            temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}.2.fastq"),
+            ],
+        html= results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.html",
+        json= results_per_sample_dir + "{sample}/3_polished_assembly/fastp.json"
+    log:
+        results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.log"
+    params:
+        adapters="--adapter_sequence ACGGCTAGCTA --adapter_sequence_r2 AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC",
+        extra=""
+    threads: 3
+    wrapper:
+        "0.71.0/bio/fastp"

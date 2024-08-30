@@ -1,6 +1,4 @@
 """
-MIT License
-
 Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
@@ -15,22 +13,73 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 """
 
 import os
+import pandas as pd
 import tempfile
+
 shell.executable("bash")
 from snakemake.utils import min_version
-
 
 min_version("7.15.1")
 
 repo_url = "https://gitlab.com/Mostafa/nanobacta"
 program_name = "nanobacta"
-__version__ = "0.1.0 beta"
+__version__ = "0.2.0 beta"
+
+# Global variables
+
+
+def add_trailing_slash(path):
+    if not path.endswith("/"):
+        path += "/"
+    return path
 
 
 # config variables
-working_dir = config["working_dir"]
-snakemake_folder = config["snakemake_folder"]
-sample=config["samples"]
+workflow_dir = add_trailing_slash(config["snakemake_dir"])
+working_dir = add_trailing_slash(config["working_dir"])
+scripts_dir = workflow_dir + "scripts/"
+envs_dir = workflow_dir + "envs/"
+
+# ======================================================
+# read samples & data_type
+# ======================================================
+
+# Read the table with column: data_type & Filter the table for nanopore and hybrid
+inclusion_expr = 'data_type == "nanopore" or data_type == "hybrid" '
+samplesheet = pd.read_csv(config["samples"], sep=',')
+samplesheet = samplesheet.query(inclusion_expr)
+SAMPLES_NP = samplesheet["sample"]
+
+
+def get_nanopore_fastq(wildcards):
+    return samplesheet.loc[samplesheet["sample"] == wildcards.sample, "nanopore"].dropna().iloc[0]
+
+
+def get_illumina_r1(wildcards):
+    return (
+        samplesheet.loc[samplesheet["sample"] == wildcards.sample, "illumina_read1"]
+        .dropna()
+        .iloc[0]
+    )
+
+
+def get_illumina_r2(wildcards):
+    return (
+        samplesheet.loc[samplesheet["sample"] == wildcards.sample, "illumina_read2"]
+        .dropna()
+        .iloc[0]
+    )
+
+
+def get_illumina_fastq(wildcards):
+    return (
+        samplesheet.loc[
+            samplesheet["sample"] == wildcards.sample, ["illumina_read1", "illumina_read2"]
+        ]
+        .dropna()
+        .values.flatten()[0]
+    )
+
 
 # folders
 raw_data_dir = working_dir + "1_input_samples/"
@@ -42,55 +91,34 @@ reports_dir = working_dir + "4_all_reports/"
 temporary_todelete = results_all_samples_dir + "temporary_todelete/"
 
 # folders for each sample
+
 scaffolding_dir_name = "5_scaffolding/"
-
-
-# scripts_paths
-bin_dir = snakemake_folder + "scripts/"
-envs_folder = snakemake_folder + "envs/"
 
 
 # rules
 
-include: snakemake_folder + "rules/samples.smk"
-include: snakemake_folder + "rules/ont_quality.smk"
-include: snakemake_folder + "rules/assembly_ont.smk"
-include: snakemake_folder + "rules/polish_longread.smk"
-include: snakemake_folder + "rules/polish_shortread.smk"
-include: snakemake_folder + "rules/assembly_quality.smk"
-include: snakemake_folder + "rules/scaffolding.smk"
-# include: snakemake_folder + "rules/mlst.smk"
+
+include: workflow_dir + "rules/common.smk"
+include: workflow_dir + "rules/samples.smk"
+include: workflow_dir + "rules/00_read_quality.smk"
+include: workflow_dir + "rules/10_assembly_ont.smk"
+include: workflow_dir + "rules/11_polish.smk"
+include: workflow_dir + "rules/12_rotation.smk"
+include: workflow_dir + "rules/13_assembly_quality.smk"
+include: workflow_dir + "rules/14_clean_assembly.smk"
+include: workflow_dir + "rules/15_plasmids.smk"
+include: workflow_dir + "rules/16_summary_contigs.smk"
+include: workflow_dir + "rules/20_scaffolding.smk"
 
 
+# include: workflow_dir + "rules/mlst.smk"
 
-#SOFTWARE_VERSIONS = expand (results_per_sample_dir + "{sample}/software_versions.txt", sample =sample)
-# PYCOQC = results_all_samples_dir + "pycoQC.html"
-# FASTP= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.html", sample=sample)
-# COMPRESS_FASTQ= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}_filtlong.fastq.gz", sample=sample)
-# NANOPLOT= expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/NanoPlot/NanoStats.txt", sample=sample)
-# NANOQ= results_all_samples_dir + "ont_reads_stats.xlsx"
-# expand( results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.txt", sample=sample)
-# ASSEMBLY_FLYE= expand( results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye_assembly.fasta", sample=sample)
-# ASSEMBLY_RAVEN= expand( results_per_sample_dir + "{sample}/2_raven_assembly_ont/raven_assembly.fasta", sample=sample)
-# ASSEMBLY_POLISH = expand( results_per_sample_dir + "{sample}/3_polished_assembly/assembly_medaka.fasta", sample=sample)
-# ASSEMBLY=[expand( assembly_dir_all + "{sample}.fasta", sample=sample)],
-# QUALIMAP = [expand( results_per_sample_dir + "{sample}/4_quality_ont_assembly/qualimap_genome_results.txt", sample=sample), results_all_samples_dir + "coverage_qualimap.pdf", results_all_samples_dir + "coverage_per_contig.xlsx"]
-# FASTASTATS = results_all_samples_dir + "assemblies_stats.xlsx",
-#PANGENOME= [results_all_samples_dir + "roary_results/pan_genome_reference.fa",
-#results_all_samples_dir + "roary_results/pangenome_frequency.png", results_all_samples_dir + "roary_results/pan.svg"]
-# MLST = results_all_samples_dir + "mlst_results.xlsx"
-#REPORT = reports_dir + "clostyper_report.html"
 
-#master rule
 rule all:
-    input:  
+    input:
         SAMPLENAMES(),
-        ONT_QUALITY(),
+        READ_QUALITY(),
         ONT_ASSEMBLY(),
         ONT_ASSEMBLY_QUALITY(),
         SCAFFOLDING(),
-        # QUALIMAP, 
-        # ASSEMBLY, 
-        # FASTASTATS, 
-        # #MLST,
-
+        PLASMIDS(),

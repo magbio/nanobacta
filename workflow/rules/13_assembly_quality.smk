@@ -16,9 +16,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 def which_assembly():
     if config["ROTATION"] == True:
         return rules.rotate_genome.output.contigs
-    elif config["short_read_polishing"] == True:
+    elif config["SHORT_READ_POLISH"] == True:
         return rules.polypolish_assembly_rename.output.assembly
-    elif config["long_read_polishing"] == True:
+    elif config["LONG_READ_POLISH"] == True:
         return rules.run_medaka_polish.output.medaka_assembly_polish
     else:
         return rules.copy_flye_data.output.flye_final_assembly
@@ -43,16 +43,18 @@ qualimap (mapping with minimap2 then qualimap)
 
 rule minimap2_mapping:
     input:
-        read=lambda wildcards: get_nanopore_fastq(wildcards),
+        read=rules.run_filtlong.output.filtered_reads, #lambda wildcards: get_nanopore_fastq(wildcards),
         assembly=which_assembly(),
     output:
         mapping_bam=temp(results_per_sample_dir + "{sample}/4_quality_ont_assembly/{sample}.bam"),
     threads: 32
+    log:
+        results_per_sample_dir + "{sample}/4_quality_ont_assembly/mapping.log",
     conda:
         envs_dir + "mapping.yaml"
     shell:
         """
-        minimap2 -t {threads} -ax map-ont {input.assembly} {input.read} | 
+        minimap2 -t {threads} -ax map-ont {input.assembly} {input.read}  2>>{log} | 
             samtools view -hb -@ {threads} | 
             samtools sort -@ {threads} -o {output.mapping_bam}
         """
@@ -73,12 +75,12 @@ rule qualimap:
     log:
         results_per_sample_dir + "{sample}/4_quality_ont_assembly/qualimap.log",
     params:
-        qualimap_arguments=config["qualimap_arguments"],
+        qualimap_args=config["qualimap_args"],
     shell:
         """ 
         qualimap bamqc -bam {input.mapping_bam} \
             -nt {threads} \
-            -outdir  {output.qualimap_dir} {params.qualimap_arguments} 2>&1 | tee -a {log}
+            -outdir  {output.qualimap_dir} {params.qualimap_args} 2>&1 {log}
         """
 
 
@@ -146,12 +148,12 @@ rule qualimap_multibamqc:
     log:
         results_all_samples_dir + "qualimap_all/qualimap.log",
     params:
-        qualimap_arguments=config["qualimap_arguments"],
+        qualimap_args=config["qualimap_args"] if config["qualimap_args"] is not None else '',
     shell:
         """
         qualimap multi-bamqc  -d {input} \
             -outdir {output.qualimap_all_dir} \
-            -outformat PDF:HTML {params.qualimap_arguments} 2>&1 | tee -a {log}
+            -outformat PDF:HTML {params.qualimap_args} 2>&1 {log}
         """
 
 

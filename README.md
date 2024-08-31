@@ -1,92 +1,328 @@
-# nanobacta
 
+# Nanopore reproducibility <!-- omit from toc -->
 
+This repository contains the assembly workflow used to **evaluate reproducibility of nanopore sequencing with and without short-read polishing**.
 
-## Getting started
+The manuscript detailing our analysis and results:  
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+_**Do Both! High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in sequencing accuracy and superior performance of combined short and long reads**_
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Table of contents<!-- omit from toc -->
 
-## Add your files
+- [Overview](#overview)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Full usage](#full-usage)
+  - [Input](#input)
+- [Manuscript Data](#manuscript-data)
+  - [IDs and sample names](#ids-and-sample-names)
+  - [Raw POD5 Nanopore data](#raw-pod5-nanopore-data)
+  - [Basecalled FASTQ data](#basecalled-fastq-data)
+  - [Illumina MiSeq Data](#illumina-miseq-data)
+  - [Assemblies from long read only approach](#assemblies-from-long-read-only-approach)
+  - [Assemblies from short and long read approach](#assemblies-from-short-and-long-read-approach)
+- [License](#license)
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+## Overview
 
-```
-cd existing_repo
-git remote add origin https://gitlab.com/mostafa.abdelglil/nanobacta.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-- [ ] [Set up project integrations](https://gitlab.com/mostafa.abdelglil/nanobacta/-/settings/integrations)
-
-## Collaborate with your team
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+![pic](misc/wf.png)
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+
+```bash
+# Install snakemake
+mamba create -n nanobacta -c conda-forge -c bioconda  snakemake==8.10.0 snakemake-wrapper-utils
+
+# Obtain the workflow 
+git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
+
+# Link executables to the conda environment 
+ln -s `pwd`/clostyper/bin/nanobacta $CONDA_PREFIX/bin/
+```
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### Full usage
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes
+------------------------------------------------------------------------------
+Version    : 0.1.0 - 02-12-2022 beta
+Author     : Mostafa Abdel-Glil <mostafa.abdelglil@fli.de>
+Source code: https://gitlab.com/FLI_Bioinfo/nanobacta
+------------------------------------------------------------------------------
+USAGE:
+   nanobacta -l <long_reads> -o <working_dir>                                     # One sample - nanopore only
+   nanobacta -l <long_reads> -1 <illumina_r1> -2 <illumina_r2> -o <working_dir>   # One sample - nanopore + short reads
+   nanobacta -t <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples
+------------------------------------------------------------------------------
+INPUT:
+   Single sample
+   -l,  --long_reads          Nanopore reads in fastq format - must be compressed in gz format
+   -1,  --illumina_r1         Forward read of illumina - must be compressed in gz format
+   -2,  --illumina_r2         Reverse read of illumina - must be compressed in gz format
+   -n,  --name                Sample name. Default: sample
+   Multiple samples
+   -t, --sample_table         FILE specifies samples, data types and paths to fastq files
+                               Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2
+   -f, --table_format         Format of sample table '-t'. Select between {excel,csv,tsv} (default: tsv)
+OUTPUT:
+   -o, --output-directory     Working directory (default: output_dir_[time stamp]/)
+   -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs
+WORKFLOW:
+   Modules 
+   --read_qc                  True or False - qc nanopore reads with filtlong, porechop and nanoq. Default: True
+   --assembly_qc              True or False - qc assembly with qualimap and seqkit. Default: True
+   --long_read_polish         True or False - Polish assemblies with long reads. Default: True
+   --short_read_polish        True or False - Polish assemblies with short reads. Default: True
+   --rotate_genome            True or False - use dnaapler to reorintate circularized contigs. Default: True
+   Read QC + Assembly
+   --filtlong_args            Filtlong Arguments. Default '--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'
+   --use_porechop             True or False - use Porechop for adapter trimming. Default: True
+   --porechop_args            Arguments to be passed to porechop. Default '' 
+   --flye_args                Arguments to be passed to Flye. Default ''
+   Polishing 
+   --use_racon                True or False - Polish assemblies with racon. Default: False
+   --racon_iteration          Number of polishing iteration with Racon. Default: 2
+   --medaka_model             Medaka model. Default: r1041_e82_400bps_sup_v4.3.0
+   --use_polypolish           True or False - Polish assemblies with Polypolish. Default: True
+   --polypolish_iteration     Number of polishing iteration with Polypolish. Default: 1
+   --pypolca_args             Arguments to be passed to Pypolca. Default: ''
+   Assembly QC 
+   --clean_assemblies         True or False - Filter out DCS sequences. Default: True
+   --min_cov                  Coverage cutoff. Discard contigs with coverage below this value. Default: 5
+   --min_len                  Length cutoff. Discard contigs with length below this value. Default: 0
+   --qualimap_arguments       Arguments to be passed to Qualimap. Default: --java-mem-size=5G
+   Plasmid assembly - ONLY if Illumina reads are available
+   --assemble_plasmids        True or False - Assemble plasmids with Plassembler. Default: True
+   --plassembler_db           Plassembler database. Default:  
+   --plassembler_arguments    Arguments to be passed to Plassembler. Default: ''
+EXECUTION:
+   -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)
+   -T, --threads               Number of threads to use when executing the workflow (default: 256)
+   --conda-prefix              Directory to store conda environments and their archives (default: nanobacta/condaenvs)
+GENERAL:
+   -h, --help                  Show this help message and exit
+   --check_dep                 Check if dependencies are installed and correctly configured, then exit
+   --quiet                     Suppress nanobacta messages. Report only warnings, errors and the snakemake call
+   --version                   Show nanobacta version number and exit
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### Input
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+- **Single sample**
+  - **Long read only processing**
+    - use flag `-l` with the path to ONT fastq data (in ``*.gz`` format).  
+  
+        ```bash
+        nanobacta -l </path/2/long_reads> -o <working_dir>
+        ```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+  - **Short and long read processing**
+  
+    - use flag `-l` with ONT reads, and flags ``-1`` and -``2`` for Illumina reads (all in ``*.gz`` format).  
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+        ```bash
+        nanobacta -l </path/2/long_reads> -1 </path/2/illumina_r1> -2 </path/2/illumina_r2> -o <working_dir>
+        ```
+
+- **Multiple samples**
+  - Use a **sample table**. A template excel file is [AVAILABLE HERE]( https://gitlab.com/mostafaabdelglil/nanobacta/-/blob/main/template_nanobacta.xlsx?ref_type=heads)
+  - Table headers are: sample,data_type,nanopore,illumina_read1,illumina_read2
+    - **Column 1**: sample -> sample name
+    - **Column 2**: data_type -> 👉 Either "hybrid" or "nanopore". Choose "nanopore" for Long read only processing. Choose "hybrid" for short and long read processing.
+    - **Column 3**: Path to nanopore read (``*.gz`` format)
+    - **Column 4**: Path to forward Illumina read (``*.gz`` format)
+    - **Column 5**: Path to reverse Illumina read (``*.gz`` format)
+  - Processing multiple samples can be done as follow for both types of analysis, the "Long read only" and "Short and long read" analysis. 👉 Pay attention to the Column "data_type".
+
+    ```bash
+    nanobacta -t <sample_table.xlsx> -f excel -o <working_dir>  
+    ```
+
+## Manuscript Data
+
+### IDs and sample names
+
+|Replicate     |Sample id per run |DNA Sample        |
+|:-------------|:-----------------|:-----------------|
+|ATCC25922_Rep1|17Y0242           |N0060-17Y0242-D02 |
+|ATCC25922_Rep2|17Y0242           |N0061-17Y0242-D02 |
+|ATCC25922_Rep3|17Y0242           |N0062-17Y0242-D02 |
+|ATCC25922_Rep4|17Y0242           |N0068-17Y0242-D02 |
+|ATCC25922_Rep5|17Y0242           |N0073-17Y0242-D02 |
+|ATCC35218_Rep1|17Y0243           |N0060-17Y0243-D01 |
+|ATCC35218_Rep2|17Y0243           |N0061-17Y0243-D01 |
+|ATCC35218_Rep3|17Y0243           |N0062-17Y0243-D01 |
+|ATCC35218_Rep4|17Y0243           |N0063-17Y0243-D01 |
+|ATCC35218_Rep5|17Y0243           |N0065-17Y0243-D01 |
+|DSM18211_Rep1 |13RY0008          |N0051-13RY0008-D01|
+|DSM18211_Rep2 |13RY0008          |N0052-13RY0008-D01|
+|DSM18211_Rep3 |13RY0008          |N0060-13RY0008-D01|
+|DSM18211_Rep4 |13RY0008          |N0061-13RY0008-D01|
+|DSM18211_Rep5 |13RY0008          |N0062-13RY0008-D01|
+|DSM30007_Rep1 |18Y0001           |N0060-18Y0001-D03 |
+|DSM30007_Rep2 |18Y0001           |N0061-18Y0001-D03 |
+|DSM30007_Rep3 |18Y0001           |N0062-18Y0001-D03 |
+|DSM30007_Rep4 |18Y0001           |N0064-18Y0001-D03 |
+|DSM30007_Rep5 |18Y0001           |N0066-18Y0001-D03 |
+|DSM30104_Rep1 |14RY0049          |N0060-14RY0049-D01|
+|DSM30104_Rep2 |14RY0049          |N0061-14RY0049-D01|
+|DSM30104_Rep3 |14RY0049          |N0062-14RY0049-D01|
+|DSM30104_Rep4 |14RY0049          |N0067-14RY0049-D01|
+|DSM30104_Rep5 |14RY0049          |N0072-14RY0049-D01|
+
+### Raw POD5 Nanopore data
+
+- FLO-MIN114 (MinION Flowcells) based Runs
+
+|MinION Flowcells Runs |Zenodo Download link|
+|:---------------------|:-------------------|
+|20231130_GXB03309_0060|[Download](link)    |
+|20231206_GXB03309_0061|[Download](link)    |
+|20231207_GXB03309_0062|[Download](link)    |
+
+- FLO-FLG114 (Flongle Flowcells) based Runs
+
+|FLONGLE Flowcells Runs|Zenodo Download link|
+|:---------------------|:-------------------|
+|20230928_GXB03309_0051|[Download](link)    |
+|20230929_GXB03309_0052|[Download](link)    |
+|20240105_GXB03309_0063|[Download](link)    |
+|20240105_GXB03309_0064|[Download](link)    |
+|20240108_GXB03309_0065|[Download](link)    |
+|20240108_GXB03309_0066|[Download](link)    |
+|20240110_GXB03309_0067|[Download](link)    |
+|20240110_GXB03309_0068|[Download](link)    |
+|20240410_GXB03309_0072|[Download](link)    |
+|20240410_GXB03309_0073|[Download](link)    |
+
+### Basecalled FASTQ data
+
+- Basecall command
+
+```bash
+# dorado v0.5.0
+
+# FLO-MIN114
+dorado basecaller --kit-name SQK-NBD114-24 --sample-sheet <sample_sheet> -r dna_r10.4.1_e8.2_400bps_sup@v4.3.0 <sequencing_run> > calls.bam
+
+dorado demux calls.bam --sample-sheet <sample_sheet> --output-dir <dir> --kit-name SQK-NBD114-24 --emit-fastq
+
+# FLO-FLG114 
+dorado basecaller --kit-name SQK-NBD114-24 --sample-sheet <sample_sheet> -r dna_r10.4.1_e8.2_400bps_sup@v4.3.0 <sequencing_run> > calls.bam
+
+samtools fastq calls.bam | seqkit rmdup -o <sample_fastq>
+
+```
+
+|Basecalled ONT reads       |Zenodo Download link|
+|:--------------------------|:-------------------|
+|N0051-13RY0008-D01.fastq.gz|[Download](link)    |
+|N0052-13RY0008-D01.fastq.gz|[Download](link)    |
+|N0060-13RY0008-D01.fastq.gz|[Download](link)    |
+|N0060-14RY0049-D01.fastq.gz|[Download](link)    |
+|N0060-17Y0242-D02.fastq.gz |[Download](link)    |
+|N0060-17Y0243-D01.fastq.gz |[Download](link)    |
+|N0060-18Y0001-D03.fastq.gz |[Download](link)    |
+|N0061-13RY0008-D01.fastq.gz|[Download](link)    |
+|N0061-14RY0049-D01.fastq.gz|[Download](link)    |
+|N0061-17Y0242-D02.fastq.gz |[Download](link)    |
+|N0061-17Y0243-D01.fastq.gz |[Download](link)    |
+|N0061-18Y0001-D03.fastq.gz |[Download](link)    |
+|N0062-13RY0008-D01.fastq.gz|[Download](link)    |
+|N0062-14RY0049-D01.fastq.gz|[Download](link)    |
+|N0062-17Y0242-D02.fastq.gz |[Download](link)    |
+|N0062-17Y0243-D01.fastq.gz |[Download](link)    |
+|N0062-18Y0001-D03.fastq.gz |[Download](link)    |
+|N0063-17Y0243-D01.fastq.gz |[Download](link)    |
+|N0064-18Y0001-D03.fastq.gz |[Download](link)    |
+|N0065-17Y0243-D01.fastq.gz |[Download](link)    |
+|N0066-18Y0001-D03.fastq.gz |[Download](link)    |
+|N0067-14RY0049-D01.fastq.gz|[Download](link)    |
+|N0068-17Y0242-D02.fastq.gz |[Download](link)    |
+|N0072-14RY0049-D01.fastq.gz|[Download](link)    |
+|N0073-17Y0242-D02.fastq.gz |[Download](link)    |
+
+### Illumina MiSeq Data
+
+|Illumina Reads                                 |Zenodo Download link|
+|:----------------------------------------------|:-------------------|
+|13RY0008-D01-L050-P050_S32_L001_R1_001.fastq.gz|[Download](link)    |
+|13RY0008-D01-L050-P050_S32_L001_R2_001.fastq.gz|[Download](link)    |
+|14RY0049-D01-L050-P050_S31_L001_R1_001.fastq.gz|[Download](link)    |
+|14RY0049-D01-L050-P050_S31_L001_R2_001.fastq.gz|[Download](link)    |
+|17Y0242-D02-L050-P050_S28_L001_R1_001.fastq.gz |[Download](link)    |
+|17Y0242-D02-L050-P050_S28_L001_R2_001.fastq.gz |[Download](link)    |
+|17Y0243-D01-L050-P050_S29_L001_R1_001.fastq.gz |[Download](link)    |
+|17Y0243-D01-L050-P050_S29_L001_R2_001.fastq.gz |[Download](link)    |
+|18Y0001-D03-L050-P050_S30_L001_R1_001.fastq.gz |[Download](link)    |
+|18Y0001-D03-L050-P050_S30_L001_R2_001.fastq.gz |[Download](link)    |
+
+### Assemblies from long read only approach
+
+Genome assemblies (Chromosome only) using long read only approach
+
+|Long read only assemblies|Zenodo Download link|
+|:------------------------|:-------------------|
+|N0051-13RY0008-D01_chr.fa|[Download](link)    |
+|N0052-13RY0008-D01_chr.fa|[Download](link)    |
+|N0060-13RY0008-D01_chr.fa|[Download](link)    |
+|N0060-14RY0049-D01_chr.fa|[Download](link)    |
+|N0060-17Y0242-D02_chr.fa |[Download](link)    |
+|N0060-17Y0243-D01_chr.fa |[Download](link)    |
+|N0060-18Y0001-D03_chr.fa |[Download](link)    |
+|N0061-13RY0008-D01_chr.fa|[Download](link)    |
+|N0061-14RY0049-D01_chr.fa|[Download](link)    |
+|N0061-17Y0242-D02_chr.fa |[Download](link)    |
+|N0061-17Y0243-D01_chr.fa |[Download](link)    |
+|N0061-18Y0001-D03_chr.fa |[Download](link)    |
+|N0062-13RY0008-D01_chr.fa|[Download](link)    |
+|N0062-14RY0049-D01_chr.fa|[Download](link)    |
+|N0062-17Y0242-D02_chr.fa |[Download](link)    |
+|N0062-17Y0243-D01_chr.fa |[Download](link)    |
+|N0062-18Y0001-D03_chr.fa |[Download](link)    |
+|N0063-17Y0243-D01_chr.fa |[Download](link)    |
+|N0064-18Y0001-D03_chr.fa |[Download](link)    |
+|N0065-17Y0243-D01_chr.fa |[Download](link)    |
+|N0066-18Y0001-D03_chr.fa |[Download](link)    |
+|N0067-14RY0049-D01_chr.fa|[Download](link)    |
+|N0068-17Y0242-D02_chr.fa |[Download](link)    |
+|N0072-14RY0049-D01_chr.fa|[Download](link)    |
+|N0073-17Y0242-D02_chr.fa |[Download](link)    |
+
+### Assemblies from short and long read approach
+
+Genome assemblies (Chromosome only) using combined short and long read approach
+
+|Short and long read only assemblies|Zenodo Download link|
+|:----------------------------------|:-------------------|
+|N0051-13RY0008-D01_chr.fa          |[Download](link)    |
+|N0052-13RY0008-D01_chr.fa          |[Download](link)    |
+|N0060-13RY0008-D01_chr.fa          |[Download](link)    |
+|N0060-14RY0049-D01_chr.fa          |[Download](link)    |
+|N0060-17Y0242-D02_chr.fa           |[Download](link)    |
+|N0060-17Y0243-D01_chr.fa           |[Download](link)    |
+|N0060-18Y0001-D03_chr.fa           |[Download](link)    |
+|N0061-13RY0008-D01_chr.fa          |[Download](link)    |
+|N0061-14RY0049-D01_chr.fa          |[Download](link)    |
+|N0061-17Y0242-D02_chr.fa           |[Download](link)    |
+|N0061-17Y0243-D01_chr.fa           |[Download](link)    |
+|N0061-18Y0001-D03_chr.fa           |[Download](link)    |
+|N0062-13RY0008-D01_chr.fa          |[Download](link)    |
+|N0062-14RY0049-D01_chr.fa          |[Download](link)    |
+|N0062-17Y0242-D02_chr.fa           |[Download](link)    |
+|N0062-17Y0243-D01_chr.fa           |[Download](link)    |
+|N0062-18Y0001-D03_chr.fa           |[Download](link)    |
+|N0063-17Y0243-D01_chr.fa           |[Download](link)    |
+|N0064-18Y0001-D03_chr.fa           |[Download](link)    |
+|N0065-17Y0243-D01_chr.fa           |[Download](link)    |
+|N0066-18Y0001-D03_chr.fa           |[Download](link)    |
+|N0067-14RY0049-D01_chr.fa          |[Download](link)    |
+|N0068-17Y0242-D02_chr.fa           |[Download](link)    |
+|N0072-14RY0049-D01_chr.fa          |[Download](link)    |
+|N0073-17Y0242-D02_chr.fa           |[Download](link)    |
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+[BSD 3-Clause license](https://opensource.org/license/bsd-3-clause/) - Copyright © 2022-Present Mostafa Abdel-Glil

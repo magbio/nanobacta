@@ -38,7 +38,7 @@ LOG="$TIME"_"$PROGNAME".log
 #calls: echo, fold, date, tput
 setup_colors() {
   COLORS=$(tput colors 2>/dev/null)
-  #disable colors if user specified so or if the terminal does not support this
+  # disable colors if user specified so or if the terminal does not support this
   if [[ "$NO_COLOR" != true ]] && [[ "$COLORS" -gt 2 ]]; then
     NOFORMAT='\033[0m'
     RED='\033[0;31m'
@@ -323,9 +323,10 @@ SAMPLETABLE=
 
 SAMPLETABLE_INPUT=
 SAMPLETABLE_FORMAT=
-TABLE_FORMAT="tsv"
 SAMPLETABLE_FORMAT_OPTIONS="{excel,csv,tsv}"
 SAMPLETABLE_FORMAT_DEFAULT="tsv"
+# TABLE_FORMAT=$SAMPLETABLE_FORMAT_DEFAULT
+
 SNAKEMAKE_CONFIG=
 
 ##define other variables (will be overwritten by the bash config file)
@@ -393,52 +394,52 @@ usage() {
   msg_ns "   $PROGNAME -t <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples"
   msg_ns "------------------------------------------------------------------------------"
   msg_ns $BOLD"INPUT:"$NOFORMAT
-  msg_ns ${PURPLE_BOLD}"   Single sample"$NOFORMAT
-  msg_ns "   -l,  --long_reads          Nanopore reads in fastq format - must be compressed in gz format"
-  msg_ns "   -1,  --illumina_r1         Forward read of illumina - must be compressed in gz format"
-  msg_ns "   -2,  --illumina_r2         Reverse read of illumina - must be compressed in gz format"
-  msg_ns "   -n,  --name                Sample name. Default: $SAMPLE_NAME"
-  msg_ns ${PURPLE_BOLD}"   Multiple samples"$NOFORMAT
-  msg_ns "   -t, --sample_table         FILE specifies samples, data types and paths to fastq files"
+  msg_ns ${PURPLE_BOLD}"   SINGLE SAMPLE"$NOFORMAT
+  msg_ns "   -l,  --long_reads XXX      Nanopore reads in fastq format - must be compressed in gz format"
+  msg_ns "   -1,  --illumina_r1 XXX     Forward read of illumina - must be compressed in gz format"
+  msg_ns "   -2,  --illumina_r2 XXX     Reverse read of illumina - must be compressed in gz format"
+  msg_ns "   -n,  --name XXX            Sample name. Default: $SAMPLE_NAME"
+  msg_ns ${PURPLE_BOLD}"   MULTIPLE SAMPLES"$NOFORMAT
+  msg_ns "   -t, --sample_table XXX      FILE specifies samples, data types and paths to fastq files"
   msg_ns "                               Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2"
-  msg_ns "   -f, --table_format         Format of sample table '-t'. Select between $SAMPLETABLE_FORMAT_OPTIONS (default: $SAMPLETABLE_FORMAT_DEFAULT)"
+  msg_ns "   -f, --table_format XXX      Format of sample table '-t'. Select between $SAMPLETABLE_FORMAT_OPTIONS (default: $SAMPLETABLE_FORMAT_DEFAULT)"
   msg_ns $BOLD"OUTPUT:"$NOFORMAT
-  msg_ns "   -o, --output-directory     Working directory (default: output_dir_[time stamp]/)"
+  msg_ns "   -o, --output-directory XXX Working directory (default: output_dir_[time stamp]/)"
   msg_ns "   -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs"
   msg_ns $BOLD"WORKFLOW:"$NOFORMAT
-  msg_ns ${PURPLE_BOLD}"   Modules "$NOFORMAT
-  msg_ns "   --read_qc                  True or False - qc nanopore reads with filtlong, porechop and nanoq. Default: $READ_QUALITY"
-  msg_ns "   --assembly_qc              True or False - qc assembly with qualimap and seqkit. Default: $ONT_ASSEMBLY_QUALITY"
-  msg_ns "   --long_read_polish         True or False - Polish assemblies with long reads. Default: $LONG_READ_POLISH"
-  msg_ns "   --short_read_polish        True or False - Polish assemblies with short reads. Default: $SHORT_READ_POLISH"
-  msg_ns "   --rotate_genome            True or False - use dnaapler to reorintate circularized contigs. Default: $ROTATION"
+  msg_ns ${PURPLE_BOLD}"   MODULES "$NOFORMAT
+  msg_ns "   --read_qc BOOL             [True|False] - qc nanopore reads with filtlong, porechop and nanoq. (Default: $READ_QUALITY)"
+  msg_ns "   --assembly_qc BOOL         [True|False] - qc assembly with qualimap and seqkit. (Default: $ONT_ASSEMBLY_QUALITY)"
+  msg_ns "   --long_read_polish BOOL    [True|False] - Polish assemblies with long reads. (Default: $LONG_READ_POLISH)"
+  msg_ns "   --short_read_polish BOOL   [True|False] - Polish assemblies with short reads. (Default: $SHORT_READ_POLISH)"
+  msg_ns "   --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: $ROTATION)"
   # msg_ns "   --scaffold                 True or False - use ragtag for scaffolding and referenceseeker to select the reference. Default: True"
-  msg_ns ${PURPLE_BOLD}"   Read QC + Assembly"$NOFORMAT
-  msg_ns "   --filtlong_args            Filtlong Arguments. Default $FILTLONG_ARGS"
-  msg_ns "   --use_porechop             True or False - use Porechop for adapter trimming. Default: $USE_PORECHOP"
-  msg_ns "   --porechop_args            Arguments to be passed to porechop. Default $PORECHOP_ARGS "
-  msg_ns "   --flye_args                Arguments to be passed to Flye. Default $FLYE_ARGS"
-  msg_ns ${PURPLE_BOLD}"   Polishing "$NOFORMAT
-  msg_ns "   --use_racon                True or False - Polish assemblies with racon. Default: $USE_RACON"
-  msg_ns "   --racon_iteration          Number of polishing iteration with Racon. Default: $RACON_ITERATION"
+  msg_ns ${PURPLE_BOLD}"   READ QC + ASSEMBLY"$NOFORMAT
+  msg_ns "   --filtlong_args XXX        Filtlong Arguments. Default $FILTLONG_ARGS"
+  msg_ns "   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: $USE_PORECHOP)"
+  msg_ns "   --porechop_args XXX        Arguments to be passed to porechop. (Default $PORECHOP_ARGS)"
+  msg_ns "   --flye_args XXX            Arguments to be passed to Flye. (Default $FLYE_ARGS)"
+  msg_ns ${PURPLE_BOLD}"   POLISHING "$NOFORMAT
+  msg_ns "   --use_racon BOOL           [True|False] - Polish assemblies with racon. (Default: $USE_RACON)"
+  msg_ns "   --racon_iteration N        Number of polishing iteration with Racon. (Default: $RACON_ITERATION)"
   # msg_ns "   --use_medaka               True or False - Polish assemblies with medaka. Default: True"
-  msg_ns "   --medaka_model             Medaka model. Default: $MEDAKA_MODEL"
-  msg_ns "   --use_polypolish           True or False - Polish assemblies with Polypolish. Default: $USE_POLYPOLISH"
-  msg_ns "   --polypolish_iteration     Number of polishing iteration with Polypolish. Default: $POLYPOLISH_ITERATION"
-  msg_ns "   --pypolca_args             Arguments to be passed to Pypolca. Default: $PYPOLCA_ARGS"
-  msg_ns ${PURPLE_BOLD}"   Assembly QC "$NOFORMAT
-  msg_ns "   --clean_assemblies         True or False - Filter out DCS sequences. Default: $CLEAN_ASSEMBLIES"
-  msg_ns "   --min_cov                  Coverage cutoff. Discard contigs with coverage below this value. Default: $COVERAGE_CUTOFF"
-  msg_ns "   --min_len                  Length cutoff. Discard contigs with length below this value. Default: $LENGTH_CUTOFF"
-  msg_ns "   --qualimap_arguments       Arguments to be passed to Qualimap. Default: $QUALIMAP_ARGS"
-  msg_ns ${PURPLE_BOLD}"   Plasmid assembly - ONLY if Illumina reads are available"$NOFORMAT
-  msg_ns "   --assemble_plasmids        True or False - Assemble plasmids with Plassembler. Default: $ASSEMBLE_PLASMIDS"
-  msg_ns "   --plassembler_db           Plassembler database. Default: $PLASSEMBLER_DB "
-  msg_ns "   --plassembler_arguments    Arguments to be passed to Plassembler. Default: $PLASSEMBLER_ARGS"
+  msg_ns "   --medaka_model XXX         Medaka model. Default: $MEDAKA_MODEL"
+  msg_ns "   --use_polypolish BOOL      [True|False] - Polish assemblies with Polypolish. (Default: $USE_POLYPOLISH)"
+  msg_ns "   --polypolish_iteration N   Number of polishing iteration with Polypolish. (Default: $POLYPOLISH_ITERATION)"
+  msg_ns "   --pypolca_args XXX         Arguments to be passed to Pypolca. (Default: $PYPOLCA_ARGS)"
+  msg_ns ${PURPLE_BOLD}"   ASSEMBLY QC "$NOFORMAT
+  msg_ns "   --clean_assemblies BOOL    [True|False] - Filter out DCS sequences. (Default: $CLEAN_ASSEMBLIES)"
+  msg_ns "   --min_cov N                Coverage cutoff. Discard contigs with coverage below this value. (Default: $COVERAGE_CUTOFF)"
+  msg_ns "   --min_len N                Length cutoff. Discard contigs with length below this value. (Default: $LENGTH_CUTOFF)"
+  msg_ns "   --qualimap_args XXX        Arguments to be passed to Qualimap. (Default: $QUALIMAP_ARGS)"
+  msg_ns ${PURPLE_BOLD}"   PLASMID ASSEMBLY"$NOFORMAT
+  msg_ns "   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: $ASSEMBLE_PLASMIDS)"
+  msg_ns "   --plassembler_db  XXX      Plassembler database. (Default: $PLASSEMBLER_DB)"
+  msg_ns "   --plassembler_args XXX     Arguments to be passed to Plassembler. (Default: $PLASSEMBLER_ARGS)"
   msg_ns $BOLD"EXECUTION:"$NOFORMAT
   msg_ns "   -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)"
-  msg_ns "   -T, --threads               Number of threads to use when executing the workflow (default: $THREADS)"
-  msg_ns "   --conda-prefix              Directory to store conda environments and their archives (default: $PROGNAME/condaenvs)"
+  msg_ns "   -T, --threads N             Number of threads to use when executing the workflow (default: $THREADS)"
+  msg_ns "   --conda-prefix XX           Directory to store conda environments and their archives (default: $PROGNAME/condaenvs)"
   # msg_ns "   -S, --screen               Start a GNU Screen session for the workflow execution. Screen command must be callable"
   msg_ns $BOLD"GENERAL:"$NOFORMAT
   msg_ns "   -h, --help                  Show this help message and exit"
@@ -844,12 +845,12 @@ parse_params() {
       fi
       ;;
     
-    --plassembler_arguments)
+    --plassembler_args)
       if [[ "${2-}" ]]; then
-        PLASSEMBLER_ARGUMENTS="$2"
+        PLASSEMBLER_ARGS="$2"
         shift 2
       else
-        die "Please provide the arguments for '--plassembler_arguments'."
+        die "Please provide the arguments for '--plassembler_args'."
       fi
       ;;
 
@@ -1182,8 +1183,8 @@ if [[ -f "$SAMPLETABLE_INPUT" ]]; then
   # check the format of the input sample sheet
   # convert all to the standard tsv format
   # ensure the mandatory columns are present in the sample sheet: sample,data_type,nanopore,illumina_read1,illumina_read2,genome
-  # Special attension to sample name -> data without a sample name will be removed
-  # Special attension to sample name -> if contains space this will be repaced with '_'
+  # Special attention to sample name -> data without a sample name will be removed
+  # Special attention to sample name -> if contains space this will be repaced with '_'
   if [[ $TABLE_FORMAT == "excel" || $TABLE_FORMAT == "csv" || $TABLE_FORMAT == "tsv" ]]; then
     msg "The specified sample table format is: $TABLE_FORMAT"
     IN2CSV_TEMPORARY=$(mktemp)
@@ -1202,7 +1203,8 @@ if [[ -f "$SAMPLETABLE_INPUT" ]]; then
     eval "$CSVCUT_CMD" 2>/dev/null || die "Failed to parse input table.\n$NOFORMAT Failed command:\n\t$CSVCUT_CMD"
     #new table as a SAMPLE TABLE
     [[ -f "$DIR_INPUTSAMPLES/$TIME"_sample_table.csv ]] && SAMPLETABLE="$DIR_INPUTSAMPLES/$TIME"_sample_table.csv && msg "Wrote a newly formatted sample table: $SAMPLETABLE" || die "Failed to parse input table"
-
+  else 
+    die "Please specifiy table format '-f' with one of the following arguments: $SAMPLETABLE_FORMAT_OPTIONS"
   fi
   touch "$OUTDIR"/tmp_format_samples_table.success
 fi

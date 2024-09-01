@@ -57,50 +57,50 @@ USAGE:
    nanobacta -t <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples
 ------------------------------------------------------------------------------
 INPUT:
-   Single sample
-   -l,  --long_reads          Nanopore reads in fastq format - must be compressed in gz format
-   -1,  --illumina_r1         Forward read of illumina - must be compressed in gz format
-   -2,  --illumina_r2         Reverse read of illumina - must be compressed in gz format
-   -n,  --name                Sample name. Default: sample
-   Multiple samples
-   -t, --sample_table         FILE specifies samples, data types and paths to fastq files
+   SINGLE SAMPLE
+   -l,  --long_reads XXX      Nanopore reads in fastq format - must be compressed in gz format
+   -1,  --illumina_r1 XXX     Forward read of illumina - must be compressed in gz format
+   -2,  --illumina_r2 XXX     Reverse read of illumina - must be compressed in gz format
+   -n,  --name XXX            Sample name. Default: sample
+   MULTIPLE SAMPLES
+   -t, --sample_table XXX      FILE specifies samples, data types and paths to fastq files
                                Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2
-   -f, --table_format         Format of sample table '-t'. Select between {excel,csv,tsv} (default: tsv)
+   -f, --table_format XXX      Format of sample table '-t'. Select between {excel,csv,tsv} (default: tsv)
 OUTPUT:
-   -o, --output-directory     Working directory (default: output_dir_[time stamp]/)
+   -o, --output-directory XXX Working directory (default: output_dir_[time stamp]/)
    -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs
 WORKFLOW:
-   Modules 
-   --read_qc                  True or False - qc nanopore reads with filtlong, porechop and nanoq. Default: True
-   --assembly_qc              True or False - qc assembly with qualimap and seqkit. Default: True
-   --long_read_polish         True or False - Polish assemblies with long reads. Default: True
-   --short_read_polish        True or False - Polish assemblies with short reads. Default: True
-   --rotate_genome            True or False - use dnaapler to reorintate circularized contigs. Default: True
-   Read QC + Assembly
-   --filtlong_args            Filtlong Arguments. Default '--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'
-   --use_porechop             True or False - use Porechop for adapter trimming. Default: True
-   --porechop_args            Arguments to be passed to porechop. Default '' 
-   --flye_args                Arguments to be passed to Flye. Default ''
-   Polishing 
-   --use_racon                True or False - Polish assemblies with racon. Default: False
-   --racon_iteration          Number of polishing iteration with Racon. Default: 2
-   --medaka_model             Medaka model. Default: r1041_e82_400bps_sup_v4.3.0
-   --use_polypolish           True or False - Polish assemblies with Polypolish. Default: True
-   --polypolish_iteration     Number of polishing iteration with Polypolish. Default: 1
-   --pypolca_args             Arguments to be passed to Pypolca. Default: ''
-   Assembly QC 
-   --clean_assemblies         True or False - Filter out DCS sequences. Default: True
-   --min_cov                  Coverage cutoff. Discard contigs with coverage below this value. Default: 5
-   --min_len                  Length cutoff. Discard contigs with length below this value. Default: 0
-   --qualimap_arguments       Arguments to be passed to Qualimap. Default: --java-mem-size=5G
-   Plasmid assembly - ONLY if Illumina reads are available
-   --assemble_plasmids        True or False - Assemble plasmids with Plassembler. Default: True
-   --plassembler_db           Plassembler database. Default:  
-   --plassembler_arguments    Arguments to be passed to Plassembler. Default: ''
+   MODULES 
+   --read_qc BOOL             [True|False] - qc nanopore reads with filtlong, porechop and nanoq. (Default: True)
+   --assembly_qc BOOL         [True|False] - qc assembly with qualimap and seqkit. (Default: True)
+   --long_read_polish BOOL    [True|False] - Polish assemblies with long reads. (Default: True)
+   --short_read_polish BOOL   [True|False] - Polish assemblies with short reads. (Default: True)
+   --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: True)
+   READ QC + ASSEMBLY
+   --filtlong_args XXX        Filtlong Arguments. Default '--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'
+   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: True)
+   --porechop_args XXX        Arguments to be passed to porechop. (Default '')
+   --flye_args XXX            Arguments to be passed to Flye. (Default '')
+   POLISHING 
+   --use_racon BOOL           [True|False] - Polish assemblies with racon. (Default: False)
+   --racon_iteration N        Number of polishing iteration with Racon. (Default: 2)
+   --medaka_model XXX         Medaka model. Default: r1041_e82_400bps_sup_v4.3.0
+   --use_polypolish BOOL      [True|False] - Polish assemblies with Polypolish. (Default: True)
+   --polypolish_iteration N   Number of polishing iteration with Polypolish. (Default: 1)
+   --pypolca_args XXX         Arguments to be passed to Pypolca. (Default: '')
+   ASSEMBLY QC 
+   --clean_assemblies BOOL    [True|False] - Filter out DCS sequences. (Default: True)
+   --min_cov N                Coverage cutoff. Discard contigs with coverage below this value. (Default: 5)
+   --min_len N                Length cutoff. Discard contigs with length below this value. (Default: 0)
+   --qualimap_args XXX        Arguments to be passed to Qualimap. (Default: --java-mem-size=5G)
+   PLASMID ASSEMBLY
+   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: True)
+   --plassembler_db  XXX      Plassembler database. (Default: )
+   --plassembler_args XXX     Arguments to be passed to Plassembler. (Default: '')
 EXECUTION:
    -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)
-   -T, --threads               Number of threads to use when executing the workflow (default: 256)
-   --conda-prefix              Directory to store conda environments and their archives (default: nanobacta/condaenvs)
+   -T, --threads N             Number of threads to use when executing the workflow (default: 256)
+   --conda-prefix XX           Directory to store conda environments and their archives (default: nanobacta/condaenvs)
 GENERAL:
    -h, --help                  Show this help message and exit
    --check_dep                 Check if dependencies are installed and correctly configured, then exit

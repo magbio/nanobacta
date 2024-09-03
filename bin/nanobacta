@@ -147,7 +147,7 @@ cleanup() {
   # More steps for safe removal
   local success_files=(
     "tmp_create_output_directory.success"
-    "tmp_create_samples_links.success"
+    "tmp_format_samples_table.success"
     "tmp_create_config.success"
     "tmp_processes_snakefile.success"
     "tmp_create_snakefile.success"
@@ -285,6 +285,17 @@ check_files() {
     fi
   done
   return 0
+}
+
+# Check if a given path is absolute
+check_full_path() {
+    local path="$1"
+
+    if [[ "$path" == /* ]]; then
+        :
+    else
+        die "Path $path is not absolute. Please provide full path"
+    fi
 }
 
 # Check the given sample name 
@@ -1229,10 +1240,11 @@ if [[ -f "$SAMPLETABLE" ]]; then
       csvtk del-header |
       while read -r line; do
         ID=$(echo $line | csvtk cut -H -f 1)
-        log "--- writing sample '$ID' to the output folder"
+        log "--- writing sample '$ID' "
         FILE1=$(echo $line | csvtk cut -H -f 3)
+        check_full_path $FILE1
         if realpath $FILE1 >/dev/null 2>&1; then
-          FILE1=$(realpath $FILE1)
+          FILE1=$(realpath $FILE1) 
         else
           die "cannot detect the path to the sample: $ID"
         fi
@@ -1253,10 +1265,15 @@ if [[ -f "$SAMPLETABLE" ]]; then
       csvtk del-header |
       while read -r line; do
         ID=$(echo $line | csvtk cut -H -f 1)
-        log "--- writing sample '$ID' to the output folder"
+        log "--- writing sample '$ID'"
         FILE1=$(echo $line | csvtk cut -H -f 3)
         FILE2=$(echo $line | csvtk cut -H -f 4)
         FILE3=$(echo $line | csvtk cut -H -f 5)
+        
+        check_full_path $FILE1
+        check_full_path $FILE2
+        check_full_path $FILE3
+
         if realpath $FILE1 >/dev/null 2>&1 && realpath $FILE2 >/dev/null 2>&1; then
           FILE1=$(realpath $FILE1)
           FILE2=$(realpath $FILE2)

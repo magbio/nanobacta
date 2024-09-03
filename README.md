@@ -1,3 +1,11 @@
+[![stablity](https://img.shields.io/badge/Stability-Beta%20release-orange.svg?style=flat-square)](https://gitlab.com/FLI_Bioinfo/nanobacta/-/releases) 
+[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause) 
+[![Snakemake](https://img.shields.io/badge/Snakemake-≥7.25.3-brightgreen.svg)](https://snakemake.github.io)
+[![release](https://gitlab.com/FLI_bioinfo/nanobacta/-/badges/release.svg)](https://gitlab.com/FLI_Bioinfo/nanobacta/-/releases)
+[![Coverage](https://gitlab.com/FLI_bioinfo/clostyper/badges/master/coverage.svg?job=coverage)]()
+[![Pipeline status](https://gitlab.com/FLI_bioinfo/nanobacta/badges/master/pipeline.svg)]()
+[![releases](https://badgen.net/gitlab/releases/FLI_bioinfo/nanobacta)](https://badgen.net/gitlab/releases/FLI_bioinfo/nanobacta)
+[![os](https://img.shields.io/badge/OS-Linux-brightgreen)]()
 
 # Nanopore reproducibility <!-- omit from toc -->
 

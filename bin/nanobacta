@@ -185,6 +185,9 @@ trap 'cleanup; exit $exit_code' SIGINT ERR
 # Trap errors for unexpected failures
 trap 'cleanup; exit 1' ERR
 
+# Ensure cleanup is also executed when the script exits normally or due to a signal
+trap cleanup EXIT
+
 remove_trailing_slash() {
   local path=$1
 

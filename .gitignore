@@ -4,6 +4,7 @@ condaenvs
 others
 test
 command
+extra
 
 ms_analysis.html
 ms_analysis.md

@@ -1,6 +1,14 @@
 .snakemake
+condaenvs
 
 others
 test
 command
+
+ms_analysis.html
+ms_analysis.md
+README.html
+README.pdf
+
+
 

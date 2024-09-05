@@ -175,7 +175,7 @@ cleanup() {
     done
   fi
 
-  echo -e "Log info has been saved to: $LOG"
+  # echo -e "Log info has been saved to: $LOG"
   unset PATH
 }
 
@@ -933,12 +933,7 @@ parse_params() {
       exit 0
       ;;
 
-    --help_all)
-      usage_extended
-      exit 0
-      ;;
-
-    -?*) die "Unknown option: $1. \nPlease use $PROGNAME --help (or $PROGNAME --help_all) to get available options - exit" ;;
+    -?*) die "Unknown option: $1. \nPlease use $PROGNAME --help to get available options - exit" ;;
     *) break 
     ;;
 

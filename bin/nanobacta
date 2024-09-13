@@ -201,6 +201,11 @@ realpath() {
   local target="$1"
   local dir
 
+  if [[ ! -e "$target" ]]; then
+    die "Unable to locate: ${target} - it does not exist!" >&2
+    return 1
+  fi
+
   # Check if the realpath command is available
   if command -v realpath >/dev/null 2>&1; then
     command realpath "$target"
@@ -416,7 +421,7 @@ usage() {
   msg_ns ${PURPLE_BOLD}"   MULTIPLE SAMPLES"$NOFORMAT
   msg_ns "   -t, --sample_table XXX      FILE specifies samples, data types and paths to fastq files"
   msg_ns "                               Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2"
-  msg_ns "   -f, --table_format XXX      Format of sample table '-t'. Select between $SAMPLETABLE_FORMAT_OPTIONS (default: $SAMPLETABLE_FORMAT_DEFAULT)"
+  msg_ns "   -f, --table_format XXX      Format of sample table '-t'. Select between $SAMPLETABLE_FORMAT_OPTIONS"
   msg_ns $BOLD"OUTPUT:"$NOFORMAT
   msg_ns "   -o, --output-directory XXX Working directory (default: output_dir_[time stamp]/)"
   msg_ns "   -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs"
@@ -998,9 +1003,6 @@ check_conda_prefix() {
   fi
 }
 
-
-check_conda_prefix 
-
 #=============================================================
 # Start script
 #=============================================================
@@ -1022,6 +1024,8 @@ display_command "$@" || true
 # Check if deps are ok
 check_dep || die "failed to check the $PROGNAME dependencies ...."
 
+check_conda_prefix 
+
 # Make output directory. if existing, overwrite or die
 if [[ -d ${OUTDIR} &&
   "$OVERWRITE" != true ]]; then
@@ -1038,29 +1042,6 @@ else
   fi
   touch "$OUTDIR"/tmp_create_output_directory.success || warn "Failed to create the 'tmp_create_output_directory.success' file in '$OUTDIR'."
 fi
-
-
-# write_sample_table_from_fastq() {
-#   local FASTXDIR=$1
-#   local SAMPLEFILE=$2
-#   local Samples=$3
-
-#     sample=$(basename "$file" | awk -F '_S[0-9]|_R1|_1.fastq.gz' '{print $1}')
-#     log "sample: ${sample-}"
-#     log "read 1 path: ${FASTXDIR-}/${file-}"
-#     R2=$(basename "$file" | sed -e 's/_R1_001.fastq/_R2_001.fastq/' -e 's/_R1/_R2/' -e 's/_1.fastq/_2.fastq/')
-#     log "read 2 path: ${FASTXDIR-}/${R2-}"
-
-#     if [[ -f "$FASTXDIR/$R2" ]]; then
-#       if seqkit head -n 1 "$FASTXDIR/$file" | grep -m1 -q '@' >/dev/null 2>&1 && seqkit head -n 1 "$FASTXDIR/$R2" | grep -m1 -q '@' >/dev/null 2>&1; then
-#         echo -e "${sample}${DELIMITER}pairedend${DELIMITER}${FASTXDIR}/${file}${DELIMITER}${FASTXDIR}/${R2}${DELIMITER}${DELIMITER}${DELIMITER}" >>"$SAMPLETABLE"
-#       else
-#         warn "Files of sample: $sample seem corrupted - will not be included"
-#       fi
-#     elif [[ ! -f "$FASTXDIR/$R2" ]]; then
-#       warn "Reverse read of sample: $sample is missing - will not be included"
-#     fi
-# }
 
 
 verify_fastx_file_format() {
@@ -1240,11 +1221,12 @@ if [[ -f "$SAMPLETABLE" ]]; then
         ID=$(echo $line | csvtk cut -H -f 1)
         log "--- writing sample '$ID' "
         FILE1=$(echo $line | csvtk cut -H -f 3)
-        check_full_path $FILE1
-        if realpath $FILE1 >/dev/null 2>&1; then
-          FILE1=$(realpath $FILE1) 
+
+        if [[ -e "$FILE1" ]] ; then
+            check_full_path $FILE1
+            FILE1=$(realpath $FILE1) 
         else
-          die "cannot detect the path to the sample: $ID"
+          die "cannot detect the path to the sample: $ID - Make sure if you choose 'data_type = nanopore' that you provided the ONT data"
         fi
 
         check_files $FILE1
@@ -1268,16 +1250,16 @@ if [[ -f "$SAMPLETABLE" ]]; then
         FILE2=$(echo $line | csvtk cut -H -f 4)
         FILE3=$(echo $line | csvtk cut -H -f 5)
         
-        check_full_path $FILE1
-        check_full_path $FILE2
-        check_full_path $FILE3
-
-        if realpath $FILE1 >/dev/null 2>&1 && realpath $FILE2 >/dev/null 2>&1; then
-          FILE1=$(realpath $FILE1)
-          FILE2=$(realpath $FILE2)
-          FILE3=$(realpath $FILE3)
+        if [[ -e "$FILE1" ]] && [[ -e "$FILE2" ]] && [[ -e "$FILE3" ]]; then
+            check_full_path $FILE1
+            check_full_path $FILE2
+            check_full_path $FILE3
+            
+            FILE1=$(realpath $FILE1)
+            FILE2=$(realpath $FILE2)
+            FILE3=$(realpath $FILE3)
         else
-          die "cannot detect the path to the sample: $ID"
+          die "cannot detect the path to the sample: $ID - Make sure if you choose 'data_type = hybrid' that you provided ONT and Illumina data"
         fi
 
         check_files $FILE1 $FILE2 $FILE3
@@ -1332,7 +1314,7 @@ SCAFFOLDING:              ${SCAFFOLD}
 
 
 #read qc 
-use_porechop:             ${SCAFFOLD}
+use_porechop:             ${USE_PORECHOP}
 porechop_args:            ${PORECHOP_ARGS}
 filtlong_args:            ${FILTLONG_ARGS}
 
@@ -1340,11 +1322,13 @@ filtlong_args:            ${FILTLONG_ARGS}
 flye_args:                ${FLYE_ARGS}
 
 #polishing
+# if LONG_READ_POLISH is False, these values are ignored
 use_racon:                ${USE_RACON} 
 racon_iteration:          ${RACON_ITERATION}
 use_medaka:               ${USE_MEDAKA}
 medaka_model:             ${MEDAKA_MODEL}
 
+# if SHORT_READ_POLISH is False, these values are ignored
 use_polypolish:           ${USE_POLYPOLISH}
 polypolish_iteration:     ${POLYPOLISH_ITERATION}
 pypolca_args:             ${PYPOLCA_ARGS}

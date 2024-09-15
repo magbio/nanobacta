@@ -24,7 +24,6 @@ _**Do Both! High intra-laboratory reproducibility of nanopore sequencing in bact
   - [Input](#input)
 - [Manuscript Data](#manuscript-data)
   - [IDs and sample names](#ids-and-sample-names)
-  - [Raw POD5 Nanopore data](#raw-pod5-nanopore-data)
   - [Basecalled FASTQ data](#basecalled-fastq-data)
   - [Illumina MiSeq Data](#illumina-miseq-data)
   - [Assemblies from long read only approach](#assemblies-from-long-read-only-approach)
@@ -180,31 +179,6 @@ GENERAL:
 |DSM30104_Rep4 |14RY0049          |N0067-14RY0049-D01|
 |DSM30104_Rep5 |14RY0049          |N0072-14RY0049-D01|
 
-### Raw POD5 Nanopore data
-
-- FLO-MIN114 (MinION Flowcells) based Runs
-
-|MinION Flowcells Runs |Zenodo Download link|
-|:---------------------|:-------------------|
-|20231130_GXB03309_0060|[Download](link)    |
-|20231206_GXB03309_0061|[Download](link)    |
-|20231207_GXB03309_0062|[Download](link)    |
-
-- FLO-FLG114 (Flongle Flowcells) based Runs
-
-|FLONGLE Flowcells Runs|Zenodo Download link|
-|:---------------------|:-------------------|
-|20230928_GXB03309_0051|[Download](link)    |
-|20230929_GXB03309_0052|[Download](link)    |
-|20240105_GXB03309_0063|[Download](link)    |
-|20240105_GXB03309_0064|[Download](link)    |
-|20240108_GXB03309_0065|[Download](link)    |
-|20240108_GXB03309_0066|[Download](link)    |
-|20240110_GXB03309_0067|[Download](link)    |
-|20240110_GXB03309_0068|[Download](link)    |
-|20240410_GXB03309_0072|[Download](link)    |
-|20240410_GXB03309_0073|[Download](link)    |
-
 ### Basecalled FASTQ data
 
 - Basecall command
@@ -224,48 +198,43 @@ samtools fastq calls.bam | seqkit rmdup -o <sample_fastq>
 
 ```
 
-|Basecalled ONT reads       |Zenodo Download link|
-|:--------------------------|:-------------------|
-|N0051-13RY0008-D01.fastq.gz|[Download](link)    |
-|N0052-13RY0008-D01.fastq.gz|[Download](link)    |
-|N0060-13RY0008-D01.fastq.gz|[Download](link)    |
-|N0060-14RY0049-D01.fastq.gz|[Download](link)    |
-|N0060-17Y0242-D02.fastq.gz |[Download](link)    |
-|N0060-17Y0243-D01.fastq.gz |[Download](link)    |
-|N0060-18Y0001-D03.fastq.gz |[Download](link)    |
-|N0061-13RY0008-D01.fastq.gz|[Download](link)    |
-|N0061-14RY0049-D01.fastq.gz|[Download](link)    |
-|N0061-17Y0242-D02.fastq.gz |[Download](link)    |
-|N0061-17Y0243-D01.fastq.gz |[Download](link)    |
-|N0061-18Y0001-D03.fastq.gz |[Download](link)    |
-|N0062-13RY0008-D01.fastq.gz|[Download](link)    |
-|N0062-14RY0049-D01.fastq.gz|[Download](link)    |
-|N0062-17Y0242-D02.fastq.gz |[Download](link)    |
-|N0062-17Y0243-D01.fastq.gz |[Download](link)    |
-|N0062-18Y0001-D03.fastq.gz |[Download](link)    |
-|N0063-17Y0243-D01.fastq.gz |[Download](link)    |
-|N0064-18Y0001-D03.fastq.gz |[Download](link)    |
-|N0065-17Y0243-D01.fastq.gz |[Download](link)    |
-|N0066-18Y0001-D03.fastq.gz |[Download](link)    |
-|N0067-14RY0049-D01.fastq.gz|[Download](link)    |
-|N0068-17Y0242-D02.fastq.gz |[Download](link)    |
-|N0072-14RY0049-D01.fastq.gz|[Download](link)    |
-|N0073-17Y0242-D02.fastq.gz |[Download](link)    |
+|DNA replicates|Basecalled ONT Reads |SRA accession                                                      |
+|:-------------|:--------------------|:------------------------------------------------------------------|
+|ATCC25922_Rep1|N0060-17Y0242-D02    |[SRR30655755](https://dataview.ncbi.nlm.nih.gov/object/SRR30655755)|
+|ATCC25922_Rep2|N0061-17Y0242-D02    |[SRR30655754](https://dataview.ncbi.nlm.nih.gov/object/SRR30655754)|
+|ATCC25922_Rep3|N0062-17Y0242-D02    |[SRR30655753](https://dataview.ncbi.nlm.nih.gov/object/SRR30655753)|
+|ATCC25922_Rep4|N0068-17Y0242-D02    |[SRR30655752](https://dataview.ncbi.nlm.nih.gov/object/SRR30655752)|
+|ATCC25922_Rep5|N0073-17Y0242-D02    |[SRR30655751](https://dataview.ncbi.nlm.nih.gov/object/SRR30655751)|
+|ATCC35218_Rep1|N0060-17Y0243-D01    |[SRR30655749](https://dataview.ncbi.nlm.nih.gov/object/SRR30655749)|
+|ATCC35218_Rep2|N0061-17Y0243-D01    |[SRR30655748](https://dataview.ncbi.nlm.nih.gov/object/SRR30655748)|
+|ATCC35218_Rep3|N0062-17Y0243-D01    |[SRR30655746](https://dataview.ncbi.nlm.nih.gov/object/SRR30655746)|
+|ATCC35218_Rep4|N0063-17Y0243-D01    |[SRR30655745](https://dataview.ncbi.nlm.nih.gov/object/SRR30655745)|
+|ATCC35218_Rep5|N0065-17Y0243-D01    |[SRR30655744](https://dataview.ncbi.nlm.nih.gov/object/SRR30655744)|
+|DSM18211_Rep1 |N0051-13RY0008-D01   |[SRR30655759](https://dataview.ncbi.nlm.nih.gov/object/SRR30655759)|
+|DSM18211_Rep2 |N0052-13RY0008-D01   |[SRR30655758](https://dataview.ncbi.nlm.nih.gov/object/SRR30655758)|
+|DSM18211_Rep3 |N0060-13RY0008-D01   |[SRR30655747](https://dataview.ncbi.nlm.nih.gov/object/SRR30655747)|
+|DSM18211_Rep4 |N0061-13RY0008-D01   |[SRR30655736](https://dataview.ncbi.nlm.nih.gov/object/SRR30655736)|
+|DSM18211_Rep5 |N0062-13RY0008-D01   |[SRR30655735](https://dataview.ncbi.nlm.nih.gov/object/SRR30655735)|
+|DSM30007_Rep1 |N0060-18Y0001-D03    |[SRR30655742](https://dataview.ncbi.nlm.nih.gov/object/SRR30655742)|
+|DSM30007_Rep2 |N0061-18Y0001-D03    |[SRR30655741](https://dataview.ncbi.nlm.nih.gov/object/SRR30655741)|
+|DSM30007_Rep3 |N0062-18Y0001-D03    |[SRR30655740](https://dataview.ncbi.nlm.nih.gov/object/SRR30655740)|
+|DSM30007_Rep4 |N0064-18Y0001-D03    |[SRR30655739](https://dataview.ncbi.nlm.nih.gov/object/SRR30655739)|
+|DSM30007_Rep5 |N0066-18Y0001-D03    |[SRR30655738](https://dataview.ncbi.nlm.nih.gov/object/SRR30655738)|
+|DSM30104_Rep1 |N0060-14RY0049-D01   |[SRR30655733](https://dataview.ncbi.nlm.nih.gov/object/SRR30655733)|
+|DSM30104_Rep2 |N0061-14RY0049-D01   |[SRR30655732](https://dataview.ncbi.nlm.nih.gov/object/SRR30655732)|
+|DSM30104_Rep3 |N0062-14RY0049-D01   |[SRR30655731](https://dataview.ncbi.nlm.nih.gov/object/SRR30655731)|
+|DSM30104_Rep4 |N0067-14RY0049-D01   |[SRR30655730](https://dataview.ncbi.nlm.nih.gov/object/SRR30655730)|
+|DSM30104_Rep5 |N0072-14RY0049-D01   |[SRR30655757](https://dataview.ncbi.nlm.nih.gov/object/SRR30655757)|
 
 ### Illumina MiSeq Data
 
-|Illumina Reads                                 |Zenodo Download link|
-|:----------------------------------------------|:-------------------|
-|13RY0008-D01-L050-P050_S32_L001_R1_001.fastq.gz|[Download](link)    |
-|13RY0008-D01-L050-P050_S32_L001_R2_001.fastq.gz|[Download](link)    |
-|14RY0049-D01-L050-P050_S31_L001_R1_001.fastq.gz|[Download](link)    |
-|14RY0049-D01-L050-P050_S31_L001_R2_001.fastq.gz|[Download](link)    |
-|17Y0242-D02-L050-P050_S28_L001_R1_001.fastq.gz |[Download](link)    |
-|17Y0242-D02-L050-P050_S28_L001_R2_001.fastq.gz |[Download](link)    |
-|17Y0243-D01-L050-P050_S29_L001_R1_001.fastq.gz |[Download](link)    |
-|17Y0243-D01-L050-P050_S29_L001_R2_001.fastq.gz |[Download](link)    |
-|18Y0001-D03-L050-P050_S30_L001_R1_001.fastq.gz |[Download](link)    |
-|18Y0001-D03-L050-P050_S30_L001_R2_001.fastq.gz |[Download](link)    |
+|DNA samples|Illumina Reads                        |SRA accession                                                      |
+|:----------|:-------------------------------------|:------------------------------------------------------------------|
+|ATCC25922  |17Y0242-D02-L050-P050_S28_L001_R1_001 |[SRR30655750](https://dataview.ncbi.nlm.nih.gov/object/SRR30655750)|
+|ATCC35218  |17Y0243-D01-L050-P050_S29_L001_R1_001 |[SRR30655743](https://dataview.ncbi.nlm.nih.gov/object/SRR30655743)|
+|DSM18211   |13RY0008-D01-L050-P050_S32_L001_R1_001|[SRR30655734](https://dataview.ncbi.nlm.nih.gov/object/SRR30655734)|
+|DSM30007   |18Y0001-D03-L050-P050_S30_L001_R1_001 |[SRR30655737](https://dataview.ncbi.nlm.nih.gov/object/SRR30655737)|
+|DSM30104   |14RY0049-D01-L050-P050_S31_L001_R1_001|[SRR30655756](https://dataview.ncbi.nlm.nih.gov/object/SRR30655756)
 
 ### Assemblies from long read only approach
 

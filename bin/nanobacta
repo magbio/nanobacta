@@ -1238,6 +1238,10 @@ if [[ -f "$SAMPLETABLE" ]]; then
         log "verify the format as fastq"
         log "verify_fastx_file_format $FILE1 Fastq"
         verify_fastx_file_format $FILE1 Fastq
+        
+        if [[ $SHORT_READ_POLISH != "False" ]] || [[ $ASSEMBLE_PLASMIDS != "False" ]] ; then
+          die "You choose 'data_type = nanopore'. Please set the following flags to false: '--short_read_polish' and '--assemble_plasmids' "
+        fi
 
       done 
     #illumina data

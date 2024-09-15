@@ -37,15 +37,17 @@ _**Do Both! High intra-laboratory reproducibility of nanopore sequencing in bact
 ## Installation
 
 ```bash
-# Install snakemake
-mamba create -n nanobacta -c conda-forge -c bioconda  snakemake==8.10.0 snakemake-wrapper-utils
+# Install and activate snakemake
+mamba create -n snakemake -c conda-forge -c bioconda  snakemake==8.10.0 snakemake-wrapper-utils
+conda activate snakemake 
 
-# Obtain the workflow 
+# Obtain the nanobacta workflow 
 git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
+# Call nanobacta as follow: 
+bash ./nanobacta/bin/nanobacta -h 
 
-# Activate conda environment & Link executables
-conda activate nanobacta 
-ln -s `pwd`/clostyper/bin/nanobacta $CONDA_PREFIX/bin/
+# (optionally) link nanobacta executable somewhere in your $PATH e.g.
+ln -s `pwd`/nanobacta/bin/nanobacta $CONDA_PREFIX/bin/ 
 ```
 
 ## Usage

@@ -43,7 +43,8 @@ mamba create -n nanobacta -c conda-forge -c bioconda  snakemake==8.10.0 snakemak
 # Obtain the workflow 
 git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
 
-# Link executables to the conda environment 
+# Activate conda environment & Link executables
+conda activate nanobacta 
 ln -s `pwd`/clostyper/bin/nanobacta $CONDA_PREFIX/bin/
 ```
 

@@ -433,6 +433,7 @@ usage() {
   msg_ns "   --short_read_polish BOOL   [True|False] - Polish assemblies with short reads. (Default: $SHORT_READ_POLISH)"
   msg_ns "   --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: $ROTATION)"
   # msg_ns "   --scaffold                 True or False - use ragtag for scaffolding and referenceseeker to select the reference. Default: True"
+  msg_ns $BOLD"SETTINGS:"$NOFORMAT
   msg_ns ${PURPLE_BOLD}"   READ QC + ASSEMBLY"$NOFORMAT
   msg_ns "   --filtlong_args XXX        Filtlong Arguments. Default $FILTLONG_ARGS"
   msg_ns "   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: $USE_PORECHOP)"

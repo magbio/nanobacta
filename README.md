@@ -241,67 +241,13 @@ samtools fastq calls.bam | seqkit rmdup -o <sample_fastq>
 
 ### Assemblies from long read only approach
 
-Genome assemblies (Chromosome only) using long read only approach
+[Genome assemblies (Chromosome only) using long read only approach](https://zenodo.org/records/13789020)
 
-|Long read only assemblies|Zenodo Download link|
-|:------------------------|:-------------------|
-|N0051-13RY0008-D01_chr.fa|[Download](link)    |
-|N0052-13RY0008-D01_chr.fa|[Download](link)    |
-|N0060-13RY0008-D01_chr.fa|[Download](link)    |
-|N0060-14RY0049-D01_chr.fa|[Download](link)    |
-|N0060-17Y0242-D02_chr.fa |[Download](link)    |
-|N0060-17Y0243-D01_chr.fa |[Download](link)    |
-|N0060-18Y0001-D03_chr.fa |[Download](link)    |
-|N0061-13RY0008-D01_chr.fa|[Download](link)    |
-|N0061-14RY0049-D01_chr.fa|[Download](link)    |
-|N0061-17Y0242-D02_chr.fa |[Download](link)    |
-|N0061-17Y0243-D01_chr.fa |[Download](link)    |
-|N0061-18Y0001-D03_chr.fa |[Download](link)    |
-|N0062-13RY0008-D01_chr.fa|[Download](link)    |
-|N0062-14RY0049-D01_chr.fa|[Download](link)    |
-|N0062-17Y0242-D02_chr.fa |[Download](link)    |
-|N0062-17Y0243-D01_chr.fa |[Download](link)    |
-|N0062-18Y0001-D03_chr.fa |[Download](link)    |
-|N0063-17Y0243-D01_chr.fa |[Download](link)    |
-|N0064-18Y0001-D03_chr.fa |[Download](link)    |
-|N0065-17Y0243-D01_chr.fa |[Download](link)    |
-|N0066-18Y0001-D03_chr.fa |[Download](link)    |
-|N0067-14RY0049-D01_chr.fa|[Download](link)    |
-|N0068-17Y0242-D02_chr.fa |[Download](link)    |
-|N0072-14RY0049-D01_chr.fa|[Download](link)    |
-|N0073-17Y0242-D02_chr.fa |[Download](link)    |
 
 ### Assemblies from short and long read approach
 
-Genome assemblies (Chromosome only) using combined short and long read approach
+[Genome assemblies (Chromosome only) using combined short and long read approach](https://zenodo.org/records/13789020)
 
-|Short and long read only assemblies|Zenodo Download link|
-|:----------------------------------|:-------------------|
-|N0051-13RY0008-D01_chr.fa          |[Download](link)    |
-|N0052-13RY0008-D01_chr.fa          |[Download](link)    |
-|N0060-13RY0008-D01_chr.fa          |[Download](link)    |
-|N0060-14RY0049-D01_chr.fa          |[Download](link)    |
-|N0060-17Y0242-D02_chr.fa           |[Download](link)    |
-|N0060-17Y0243-D01_chr.fa           |[Download](link)    |
-|N0060-18Y0001-D03_chr.fa           |[Download](link)    |
-|N0061-13RY0008-D01_chr.fa          |[Download](link)    |
-|N0061-14RY0049-D01_chr.fa          |[Download](link)    |
-|N0061-17Y0242-D02_chr.fa           |[Download](link)    |
-|N0061-17Y0243-D01_chr.fa           |[Download](link)    |
-|N0061-18Y0001-D03_chr.fa           |[Download](link)    |
-|N0062-13RY0008-D01_chr.fa          |[Download](link)    |
-|N0062-14RY0049-D01_chr.fa          |[Download](link)    |
-|N0062-17Y0242-D02_chr.fa           |[Download](link)    |
-|N0062-17Y0243-D01_chr.fa           |[Download](link)    |
-|N0062-18Y0001-D03_chr.fa           |[Download](link)    |
-|N0063-17Y0243-D01_chr.fa           |[Download](link)    |
-|N0064-18Y0001-D03_chr.fa           |[Download](link)    |
-|N0065-17Y0243-D01_chr.fa           |[Download](link)    |
-|N0066-18Y0001-D03_chr.fa           |[Download](link)    |
-|N0067-14RY0049-D01_chr.fa          |[Download](link)    |
-|N0068-17Y0242-D02_chr.fa           |[Download](link)    |
-|N0072-14RY0049-D01_chr.fa          |[Download](link)    |
-|N0073-17Y0242-D02_chr.fa           |[Download](link)    |
 
 ## License
 

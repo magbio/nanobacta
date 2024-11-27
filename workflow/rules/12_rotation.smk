@@ -17,13 +17,6 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 Rotate assembly with dnaapler
 """
 
-def rotate_genome_input():
-    if config["SHORT_READ_POLISH"] == True: 
-        return rules.polish_w_pypolca.output.assembly 
-    elif config["LONG_READ_POLISH"] == True: 
-        return rules.run_medaka_polish.output.medaka_assembly_polish 
-    else:
-        return rules.copy_flye_data.output.flye_final_assembly
 
 rule noncircular_contigs: 
     input:
@@ -39,7 +32,7 @@ rule noncircular_contigs:
 
 rule rotate_genome:
     input:
-        rotate_genome_input(),
+        rules.copy_flye_data.output.flye_final_assembly, #rotate_genome_input(),
         rules.noncircular_contigs.output[0],
     output:
         dir = temp(directory(results_per_sample_dir + "{sample}/tmp_rotation")),
@@ -50,7 +43,7 @@ rule rotate_genome:
         envs_dir + "dnaapler.yaml"
     log: results_per_sample_dir + "{sample}/4_genome_rotation/dnaapler.log"
     params:
-        options = "--force "
+        options = "--force --db 'dnaa,repa'"
     shell:
         """
         dnaapler all {params.options} \

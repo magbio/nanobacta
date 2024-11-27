@@ -24,11 +24,19 @@ def READ_QUALITY():
                     rules.porechop_version.output.version
                 ]
             )
-        QC.append(
-            [
-                expand(rules.run_filtlong.output.filtered_reads, sample=SAMPLES_NP),
-                rules.filtlong_version.output.version
-            ]
+        if config["use_filtlong"] == True:
+            QC.append(
+                [
+                    expand(rules.run_filtlong.output.filtered_reads, sample=SAMPLES_NP),
+                    rules.filtlong_version.output.version
+                ]
+        )
+        if config["use_rasusa"] == True:
+            QC.append(
+                [
+                    expand(rules.run_rasusa.output.reads, sample=SAMPLES_NP),
+                    rules.rasusa_version.output.version
+                ]
         )
         return QC
     else:
@@ -125,11 +133,51 @@ rule porechop_version:
         """
 
 
-rule run_filtlong:  #filter for long reads
+rule run_rasusa:  #filter for long reads
     input:
         rules.run_porechop.output.trimmed_reads
         if config["use_porechop"] == True
         else lambda wildcards: get_nanopore_fastq(wildcards),
+    output:
+        reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/subsampled.fastq.gz",
+    threads: 16
+    conda:
+        envs_dir + "rasusa.yaml"
+    message:
+        "Executing rasusa on {wildcards.sample}"
+    log:
+        results_per_sample_dir + "{sample}/1_quality_ont_reads/rasusa.log",
+    params:
+        rasusa_args=config["rasusa_args"] if config["rasusa_args"] is not None else '',
+    shell:
+        """
+        rasusa reads {params.rasusa_args} \
+            -o {output.reads} {input} 2> {log} 
+        """
+
+
+rule rasusa_version:
+    output:
+        version=results_all_samples_dir + "versions/rasusa_version.txt",
+    conda:
+        envs_dir + "rasusa.yaml"
+    shell:
+        """
+        rasusa --version &> {output}
+        """
+
+def filtlong_input():
+    if config["use_rasusa"] == True:
+        return rules.run_rasusa.output.reads
+    elif config["use_porechop"] == True:
+        return rules.run_porechop.output.trimmed_reads
+    else:
+        return lambda wildcards: get_nanopore_fastq(wildcards)
+        
+
+
+rule run_filtlong:  #filter for long reads
+    input: filtlong_input(),
     output:
         filtered_reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/filtered.fastq.gz",
     threads: 16
@@ -168,12 +216,12 @@ rule trim_short_reads:
             temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}.2.fastq"),
             ],
         html= results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.html",
-        json= results_per_sample_dir + "{sample}/3_polished_assembly/fastp.json"
+        json= results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.json"
     log:
         results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.log"
     params:
         adapters="--adapter_sequence ACGGCTAGCTA --adapter_sequence_r2 AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC",
-        extra=""
-    threads: 3
+        extra="--detect_adapter_for_pe  --correction --trim_poly_x --qualified_quality_phred 20"
+    threads: 4
     wrapper:
         "0.71.0/bio/fastp"

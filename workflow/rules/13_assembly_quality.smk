@@ -14,12 +14,12 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 def which_assembly():
-    if config["ROTATION"] == True:
-        return rules.rotate_genome.output.contigs
-    elif config["SHORT_READ_POLISH"] == True:
-        return rules.polypolish_assembly_rename.output.assembly
+    if config["SHORT_READ_POLISH"] == True:
+        return rules.polish_w_pypolca.output.assembly
     elif config["LONG_READ_POLISH"] == True:
         return rules.run_medaka_polish.output.medaka_assembly_polish
+    elif config["ROTATION"] == True:
+        return rules.rotate_genome.output.contigs
     else:
         return rules.copy_flye_data.output.flye_final_assembly
 
@@ -43,7 +43,7 @@ qualimap (mapping with minimap2 then qualimap)
 
 rule minimap2_mapping:
     input:
-        read=rules.run_filtlong.output.filtered_reads, #lambda wildcards: get_nanopore_fastq(wildcards),
+        read= assembly_input(), #lambda wildcards: get_nanopore_fastq(wildcards),
         assembly=which_assembly(),
     output:
         mapping_bam=temp(results_per_sample_dir + "{sample}/4_quality_ont_assembly/{sample}.bam"),

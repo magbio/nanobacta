@@ -35,9 +35,20 @@ def ONT_ASSEMBLY():
         return []
 
 
+def assembly_input():
+    if config["use_filtlong"] == True:
+        return rules.run_filtlong.output.filtered_reads
+    elif config["use_rasusa"] == True:
+        return rules.run_rasusa.output.reads
+    elif config["use_porechop"] == True:
+        return rules.run_porechop.output.trimmed_reads
+    else:
+        return lambda wildcards: get_nanopore_fastq(wildcards)
+
+
 rule run_flye_assembly:
     input:
-        read=rules.run_filtlong.output.filtered_reads,
+        read = assembly_input(),
     output:
         flye_dir=directory(results_per_sample_dir + "{sample}/2_flye_assembly_ont/flye"),
         flye_assembly_fasta=results_per_sample_dir

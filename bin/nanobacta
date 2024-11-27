@@ -380,7 +380,10 @@ ONT_ASSEMBLY_QUALITY="True"
 ROTATION="True"
 SCAFFOLD="False"
 USE_PORECHOP="True"
+USE_FILTLONG="True"
+USE_RASUSA="False"
 PORECHOP_ARGS="''"
+RASUSA_ARGS="'-c 150 -g 5MB -O g'"
 FILTLONG_ARGS="'--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'"
 FLYE_ARGS="''"
 USE_RACON="False"
@@ -434,10 +437,14 @@ usage() {
   msg_ns "   --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: $ROTATION)"
   # msg_ns "   --scaffold                 True or False - use ragtag for scaffolding and referenceseeker to select the reference. Default: True"
   msg_ns $BOLD"SETTINGS:"$NOFORMAT
-  msg_ns ${PURPLE_BOLD}"   READ QC + ASSEMBLY"$NOFORMAT
-  msg_ns "   --filtlong_args XXX        Filtlong Arguments. Default $FILTLONG_ARGS"
+  msg_ns ${PURPLE_BOLD}"   READ QC "$NOFORMAT
   msg_ns "   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: $USE_PORECHOP)"
+  msg_ns "   --subsample_w_rasusa BOOL  [True|False] - use rasusa for read subsampling. (Default: $USE_RASUSA)"
+  msg_ns "   --use_filtlong BOOL        [True|False] - use Filtlong for read filtering. (Default: $USE_FILTLONG)"
   msg_ns "   --porechop_args XXX        Arguments to be passed to porechop. (Default $PORECHOP_ARGS)"
+  msg_ns "   --rasusa_args XXX          Rasusa Arguments. (Default $RASUSA_ARGS)"
+  msg_ns "   --filtlong_args XXX        Filtlong Arguments. (Default $FILTLONG_ARGS)"
+  msg_ns ${PURPLE_BOLD}"   ASSEMBLY"$NOFORMAT
   msg_ns "   --flye_args XXX            Arguments to be passed to Flye. (Default $FLYE_ARGS)"
   msg_ns ${PURPLE_BOLD}"   POLISHING "$NOFORMAT
   msg_ns "   --use_racon BOOL           [True|False] - Polish assemblies with racon. (Default: $USE_RACON)"
@@ -653,6 +660,59 @@ parse_params() {
         die "Invalid argument for --rotate_genome. Please provide either 'true' or 'false'."
       fi
       ;;
+
+
+    --subsample_w_rasusa)
+      if [[ "${2-}" ]]; then
+        USE_RASUSA=$(to_lowercase "$2")
+        case "$USE_RASUSA" in
+          true)
+            USE_RASUSA=True
+            ;;
+          false)
+            USE_RASUSA=False
+            ;;
+          *)
+            die "Invalid argument for --subsample_w_rasusa. Please provide either 'true' or 'false'."
+            ;;
+        esac
+        shift 2
+      else
+        die "Invalid argument for --subsample_w_rasusa. Please provide either 'true' or 'false'."
+      fi
+      ;;
+
+
+    --rasusa_args)
+      if [[ "${2-}" ]]; then
+        RASUSA_ARGS="$2"
+        shift 2
+      else
+        die "Please provide arguments for '--rasusa_args'."
+      fi
+      ;;
+
+
+    --use_filtlong)
+      if [[ "${2-}" ]]; then
+        USE_FILTLONG=$(to_lowercase "$2")
+        case "$USE_FILTLONG" in
+          true)
+            USE_FILTLONG=True
+            ;;
+          false)
+            USE_FILTLONG=False
+            ;;
+          *)
+            die "Invalid argument for --use_filtlong. Please provide either 'true' or 'false'."
+            ;;
+        esac
+        shift 2
+      else
+        die "Invalid argument for --use_filtlong. Please provide either 'true' or 'false'."
+      fi
+      ;;
+
 
     --filtlong_args)
       if [[ "${2-}" ]]; then
@@ -1320,7 +1380,10 @@ SCAFFOLDING:              ${SCAFFOLD}
 
 #read qc 
 use_porechop:             ${USE_PORECHOP}
+use_rasusa:               ${USE_RASUSA}
+use_filtlong:             ${USE_FILTLONG}
 porechop_args:            ${PORECHOP_ARGS}
+rasusa_args:              ${RASUSA_ARGS}
 filtlong_args:            ${FILTLONG_ARGS}
 
 #assembly

@@ -16,11 +16,16 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 # long read polishing
 # ======================================================
 
+def polish_input():
+    if config["ROTATION"] == True:
+        return rules.rotate_genome.output.contigs 
+    else:
+        return rules.copy_flye_data.output.flye_final_assembly
 
 rule run_racon_polish:
     input:
-        read=rules.run_filtlong.output.filtered_reads, #lambda wildcards: get_nanopore_fastq(wildcards),
-        assembly_fasta=rules.copy_flye_data.output.flye_final_assembly,
+        read= assembly_input(), #lambda wildcards: get_nanopore_fastq(wildcards),
+        assembly_fasta= polish_input(), #rules.copy_flye_data.output.flye_final_assembly,
     output:
         racon_dir=temp(directory(results_per_sample_dir + "{sample}/3_polished_assembly/racon")),
         racon_initial_file=temp(
@@ -54,10 +59,16 @@ rule run_racon_polish:
 
 rule run_medaka_polish:
     input:
-        read=rules.run_filtlong.output.filtered_reads, #lambda wildcards: get_nanopore_fastq(wildcards),
-        medaka_initial_file=rules.run_racon_polish.output.fasta
-        if config["use_racon"] == True
-        else rules.copy_flye_data.output.flye_final_assembly,
+        read= assembly_input(), #lambda wildcards: get_nanopore_fastq(wildcards),
+        medaka_initial_file= (
+            rules.run_racon_polish.output.fasta
+            if config["use_racon"] == True
+            else (
+                rules.rotate_genome.output.contigs
+                if config["ROTATION"] == True 
+                else rules.copy_flye_data.output.flye_final_assembly
+                ),
+        ),
     output:
         medaka_dir=temp(directory(results_per_sample_dir + "{sample}/3_polished_assembly/medaka")),
         medaka_assembly_polish=results_per_sample_dir
@@ -98,9 +109,16 @@ rule medaka_version:
 
 rule run_polypolish:
     input:
-        assembly=rules.run_medaka_polish.output.medaka_assembly_polish
-        if config["LONG_READ_POLISH"]
-        else rules.copy_flye_data.output.flye_final_assembly,
+        assembly=(
+            rules.run_medaka_polish.output.medaka_assembly_polish
+            if config["LONG_READ_POLISH"]
+            else (
+                rules.rotate_genome.output.contigs
+                if config["ROTATION"] == True 
+                else rules.copy_flye_data.output.flye_final_assembly
+                )
+        ),
+        # else polish_input(), #rules.copy_flye_data.output.flye_final_assembly,
         short_r1=rules.trim_short_reads.output.trimmed[0], # lambda wildcards: get_illumina_r1(wildcards),
         short_r2=rules.trim_short_reads.output.trimmed[1], # lambda wildcards: get_illumina_r2(wildcards),
     output:
@@ -175,7 +193,11 @@ rule polish_w_pypolca:
             else (
                 rules.run_medaka_polish.output.medaka_assembly_polish
                 if config["LONG_READ_POLISH"] == True
-                else rules.copy_flye_data.output.flye_final_assembly
+                else (
+                    rules.rotate_genome.output.contigs
+                    if config["ROTATION"] == True 
+                    else rules.copy_flye_data.output.flye_final_assembly
+                )
             )
         ), 
         short_r1=rules.trim_short_reads.output.trimmed[0], # lambda wildcards: get_illumina_r1(wildcards),

@@ -39,7 +39,7 @@ rule plassembler_download:
 rule plassembler:
     input:
         flye=rules.run_flye_assembly.output.flye_dir,
-        long=rules.run_filtlong.output.filtered_reads,
+        long= assembly_input(), #rules.run_filtlong.output.filtered_reads,
         short_r1=lambda wildcards: get_illumina_r1(wildcards),
         short_r2=lambda wildcards: get_illumina_r2(wildcards),
         db=config["plassembler_db"] if config["plassembler_db"] is not None else rules.plassembler_download.output.db,

@@ -161,13 +161,11 @@ cleanup() {
 
   if [[ $exit_code != 0 ]]; then
     local files_to_remove=(
-      "$TIME"_sample_table.csv
-      "$TIME"_samples_config.yaml
       "snakemake.typescript"
     )
 
     for file in "${files_to_remove[@]}"; do
-      timeout 1 rm "$DIR_INPUTSAMPLES/$file" 2>/dev/null || true
+      timeout 1 rm "$OUTDIR/$file" 2>/dev/null || true
     done
 
     for folder in "$DIR_INPUTSAMPLES" "$OUTDIR"; do
@@ -385,11 +383,11 @@ USE_RASUSA="False"
 PORECHOP_ARGS="''"
 RASUSA_ARGS="'-c 150 -g 5MB -O g'"
 FILTLONG_ARGS="'--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'"
-FLYE_ARGS="''"
+FLYE_ARGS="'-i 3'"
 USE_RACON="False"
 RACON_ITERATION="2"
 USE_MEDAKA="True"
-MEDAKA_MODEL="r1041_e82_400bps_sup_v4.3.0"
+MEDAKA_MODEL="r1041_e82_400bps_bacterial_methylation" #"r1041_e82_400bps_sup_v4.3.0"
 USE_POLYPOLISH="True"
 POLYPOLISH_ITERATION="1"
 PYPOLCA_ARGS="''"
@@ -398,6 +396,7 @@ COVERAGE_CUTOFF="5"
 LENGTH_CUTOFF="0"
 QUALIMAP_ARGS="--java-mem-size=5G"
 ASSEMBLE_PLASMIDS="True"
+PLASSEMBLER_STRATEGY="hybrid"
 PLASSEMBLER_DB= 
 PLASSEMBLER_ARGS="''"
 
@@ -461,6 +460,7 @@ usage() {
   msg_ns "   --qualimap_args XXX        Arguments to be passed to Qualimap. (Default: $QUALIMAP_ARGS)"
   msg_ns ${PURPLE_BOLD}"   PLASMID ASSEMBLY"$NOFORMAT
   msg_ns "   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: $ASSEMBLE_PLASMIDS)"
+  # msg_ns "   --plassembler_strategy XXX [hybrid|long] - detect plasmids with short or long reads . (Default: $PLASSEMBLER_STRATEGY)"
   msg_ns "   --plassembler_db  XXX      Plassembler database. (Default: $PLASSEMBLER_DB)"
   msg_ns "   --plassembler_args XXX     Arguments to be passed to Plassembler. (Default: $PLASSEMBLER_ARGS)"
   msg_ns $BOLD"EXECUTION:"$NOFORMAT
@@ -529,6 +529,9 @@ parse_params() {
       if [[ "${2-}" ]]; then
         SAMPLETABLE_INPUT="${2-}"
         shift 2
+        if [[ ! -e "${SAMPLETABLE_INPUT}" ]]; then 
+          die "Can not detect ${SAMPLETABLE_INPUT}"
+        fi
       else
         die "Please provide an argument for -t/--sample_table - exit"
       fi
@@ -1270,6 +1273,18 @@ if [[ -f "$SAMPLETABLE" ]]; then
     #check for duplicates in the sample names
     check_duplicate_sample_names "$SAMPLETABLE"
 
+    #check here if column 2 has nanopore or hybrid else die
+    if [ $(csvtk grep -f data_type -r -p 'nanopore|hybrid' "$SAMPLETABLE" | csvtk nrow) -eq 0 ]; then
+        die "Invalid data_type values. Must match 'nanopore' or 'hybrid'! Exiting..."
+    fi
+
+    # Check if 'data_type' contains 'nanopore' and set params for long read analysis
+    if [ $(csvtk grep -f data_type -r -p 'nanopore' "$SAMPLETABLE" | csvtk nrow) -gt 0 ]; then
+        PLASSEMBLER_STRATEGY="long"
+        SHORT_READ_POLISH="False"
+        warn "PLASSEMBLER_STRATEGY is set to 'long', SHORT_READ_POLISH is set to 'False'"
+    fi
+
     msg "Parsing the sample table: '$SAMPLETABLE' - this may take a while"
     N_SAMPLES=$(csvtk nrow "$SAMPLETABLE")
     if (( N_SAMPLES < 1 )); then
@@ -1300,9 +1315,6 @@ if [[ -f "$SAMPLETABLE" ]]; then
         log "verify_fastx_file_format $FILE1 Fastq"
         verify_fastx_file_format $FILE1 Fastq
         
-        if [[ $SHORT_READ_POLISH != "False" ]] || [[ $ASSEMBLE_PLASMIDS != "False" ]] ; then
-          die "You choose 'data_type = nanopore'. Please set the following flags to false: '--short_read_polish' and '--assemble_plasmids' "
-        fi
 
       done 
     #illumina data
@@ -1409,6 +1421,7 @@ qualimap_args:            ${QUALIMAP_ARGS}
 
 # plsamid_assembly
 assemble_plasmids:        ${ASSEMBLE_PLASMIDS}
+plassembler_strategy:     ${PLASSEMBLER_STRATEGY}     
 plassembler_db:           ${PLASSEMBLER_DB}
 plassembler_args:         ${PLASSEMBLER_ARGS}
 

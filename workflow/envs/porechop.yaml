@@ -2,5 +2,5 @@ channels:
   - bioconda
   - conda-forge
 dependencies:
-  - porechop =0.2.4
+  - porechop_abi == 0.5.0 #0.2.4
 

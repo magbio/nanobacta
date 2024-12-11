@@ -116,7 +116,7 @@ rule run_porechop:
         porechop_args=config["porechop_args"] if config["porechop_args"] is not None else '',
     shell:
         """
-        porechop {params.porechop_args} -t {threads} \
+        porechop_abi {params.porechop_args} -t {threads} \
             -i {input.read} \
             -o {output.trimmed_reads} 2>&1 | tee {log} >/dev/null 
         """
@@ -129,7 +129,7 @@ rule porechop_version:
         envs_dir + "porechop.yaml"
     shell:
         """
-        echo -ne "porechop " > {output.version} && porechop --version >> {output.version}
+        echo -ne "porechop " > {output.version} && porechop_abi --version >> {output.version}
         """
 
 

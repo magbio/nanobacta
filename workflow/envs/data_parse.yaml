@@ -1,0 +1,8 @@
+name: data_parse 
+channels:
+  - bioconda
+  - conda-forge
+dependencies:
+  - seqkit = 2.3.1
+  - csvtk = 0.30.0
+  - miller = 6.4.0

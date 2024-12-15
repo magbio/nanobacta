@@ -45,10 +45,10 @@ rule collect_flye_summaries:
         """
         csvtk concat -t {input} -o {output[0]}
         """
-
-rule qualimap_highcov_contig:
+        
+rule highcov_contig:
     input:
-        cov = rules.copy_qualimap_output.output.coverage_per_contig,
+        cov = rules.calculate_coverage.output.cov_contig,
         hcov = rules.filter_assembly_for_coverage.output.high_cov_names,
     output:
         tsv = results_per_sample_dir + "{sample}/4_quality_ont_assembly/high_coverage_contig.tsv",
@@ -59,11 +59,11 @@ rule qualimap_highcov_contig:
         csvtk grep -t -f 2 -P {input.hcov} {input.cov} > {output.tsv}
         """
 
-rule collect_qualimap_coverage_per_contig:
+rule collect_coverage_contig:
     input:
-        expand(rules.qualimap_highcov_contig.output, sample=SAMPLES_NP),
+        expand(rules.highcov_contig.output, sample=SAMPLES_NP),
     output:
-        tsv=results_all_samples_dir + "coverage_per_contig_combined.tsv",
+        tsv=temp(results_all_samples_dir + "coverage_per_contig_combined.tsv"),
     conda:
         envs_dir + "csvtk.yaml"
     shell:
@@ -72,16 +72,46 @@ rule collect_qualimap_coverage_per_contig:
         """
 
 
-rule collect_coverage_per_contig:
+
+rule stats_contig:
     input:
-        rules.collect_qualimap_coverage_per_contig.output.tsv,
-        rules.collect_flye_summaries.output[0] if len(samplesheet["sample"]) > 1 else [],
+        fasta = rules.final_assembly.output.final_polished,
+    output:
+        tsv=temp(results_per_sample_dir + "{sample}/4_genome_clean/{sample}_contigs_stats.txt"),
+    conda:
+        envs_dir + "data_parse.yaml"
+    shell:
+        """
+        seqkit fx2tab -nlgH {input.fasta} | 
+        csvtk  rename -t -C $ -f "#name" -n "contig_nr" | 
+        csvtk mutate2 -t -n name -e ' "{wildcards.sample}" ' --at 1 | 
+        csvtk sort -t -k contig_nr -o  {output.tsv}
+        """
+
+
+rule collect_stats_contig:
+    input:
+        expand(rules.stats_contig.output.tsv, sample=SAMPLES_NP),
+    output:
+        tsv=temp(results_all_samples_dir + "stats_contig_combined.tsv"),
+    conda:
+        envs_dir + "data_parse.yaml"
+    shell:
+        """
+        csvtk concat -t {input} > {output.tsv}
+        """
+
+
+rule collect_coverage_contig_all:
+    input:
+        cov = rules.collect_coverage_contig.output.tsv,
+        fasta = rules.collect_stats_contig.output.tsv, # if len(samplesheet["sample"]) > 1 else [],
+        flye = rules.collect_flye_summaries.output[0], # if len(samplesheet["sample"]) > 1 else [],
     output:
         tsv=results_all_samples_dir + "coverage_per_contig.tsv",
         excel=results_all_samples_dir + "coverage_per_contig.xlsx",
-        svg=results_all_samples_dir + "contig_with_low_coverage.svg",
     conda:
-        envs_dir + "csvtk.yaml"
+        envs_dir + "data_parse.yaml"
     shell:
         """
         if [[ $( ls {input} | wc -l ) > 1 ]]; then 
@@ -90,30 +120,79 @@ rule collect_coverage_per_contig:
             cp {input[0]} {output.tsv}
         fi
         csvtk csv2xlsx -t -f {output.tsv} -o {output.excel}
-        csvtk filter -t -f "mean_coverage<30" {output.tsv} | 
-            csvtk -t plot line \
-                -x contig_length \
-                -y mean_coverage  \
-                --title "Contigs with read depth < 30-fold" \
-                --scatter \
-                --legend-top \
-                -g contig_nr \
-                -o {output.svg}
         """
 
+# rule qualimap_highcov_contig:
+#     input:
+#         cov = rules.copy_qualimap_output.output.coverage_per_contig,
+#         hcov = rules.filter_assembly_for_coverage.output.high_cov_names,
+#     output:
+#         tsv = results_per_sample_dir + "{sample}/4_quality_ont_assembly/high_coverage_contig.tsv",
+#     conda:
+#         envs_dir + "csvtk.yaml"
+#     shell:
+#         """
+#         csvtk grep -t -f 2 -P {input.hcov} {input.cov} > {output.tsv}
+#         """
 
-rule collect_qualimap_coverage_per_sample:
+# rule collect_qualimap_coverage_per_contig:
+#     input:
+#         expand(rules.qualimap_highcov_contig.output, sample=SAMPLES_NP),
+#     output:
+#         tsv=temp(results_all_samples_dir + "coverage_per_contig_combined.tsv"),
+#     conda:
+#         envs_dir + "csvtk.yaml"
+#     shell:
+#         """
+#         csvtk concat -t {input} > {output.tsv}
+#         """
+
+
+# rule collect_coverage_per_contig:
+#     input:
+#         rules.collect_qualimap_coverage_per_contig.output.tsv,
+#         rules.collect_flye_summaries.output[0] if len(samplesheet["sample"]) > 1 else [],
+#     output:
+#         tsv=results_all_samples_dir + "coverage_per_contig.tsv",
+#         excel=results_all_samples_dir + "coverage_per_contig.xlsx",
+#     conda:
+#         envs_dir + "csvtk.yaml"
+#     shell:
+#         """
+#         if [[ $( ls {input} | wc -l ) > 1 ]]; then 
+#             csvtk join -t -k -f 1,2 {input} -o  {output.tsv} 
+#         else
+#             cp {input[0]} {output.tsv}
+#         fi
+#         csvtk csv2xlsx -t -f {output.tsv} -o {output.excel}
+#         """
+
+
+rule collect_coverage_per_sample:
     input:
         expand(
-            results_per_sample_dir + "{sample}/4_quality_ont_assembly/coverage_per_sample.tsv",
+            results_per_sample_dir + "{sample}/4_quality_ont_assembly/coverage_sample.tsv",
             sample=SAMPLES_NP,
         ),
     output:
         stats=temp(results_all_samples_dir + "temp_coverage_per_sample.tsv"),
     shell:
         """
-        csvtk concat -tH {input} | csvtk add-header -t -n sample,mean_coverage,standard_deviation_coverage -o {output}
+        csvtk concat -tH {input} | csvtk add-header -t -n sample,mean_coverage -o {output}
         """
+
+# rule collect_qualimap_coverage_per_sample:
+#     input:
+#         expand(
+#             results_per_sample_dir + "{sample}/4_quality_ont_assembly/coverage_per_sample.tsv",
+#             sample=SAMPLES_NP,
+#         ),
+#     output:
+#         stats=temp(results_all_samples_dir + "temp_coverage_per_sample.tsv"),
+#     shell:
+#         """
+#         csvtk concat -tH {input} | csvtk add-header -t -n sample,mean_coverage,standard_deviation_coverage -o {output}
+#         """
 
 
 rule fasta_stats:

@@ -108,7 +108,7 @@ include: workflow_dir + "rules/13_assembly_quality.smk"
 include: workflow_dir + "rules/14_clean_assembly.smk"
 include: workflow_dir + "rules/15_plasmids.smk"
 include: workflow_dir + "rules/16_summary_contigs.smk"
-include: workflow_dir + "rules/20_scaffolding.smk"
+# include: workflow_dir + "rules/20_scaffolding.smk"
 
 
 # include: workflow_dir + "rules/mlst.smk"
@@ -120,5 +120,5 @@ rule all:
         READ_QUALITY(),
         ONT_ASSEMBLY(),
         ONT_ASSEMBLY_QUALITY(),
-        SCAFFOLDING(),
+        # SCAFFOLDING(),
         PLASMIDS(),

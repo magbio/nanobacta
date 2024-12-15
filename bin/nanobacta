@@ -374,6 +374,7 @@ READ_QUALITY="True"
 ONT_ASSEMBLY="True"
 LONG_READ_POLISH="True"
 SHORT_READ_POLISH="True"
+ASSEMBLE_PLASMIDS="True"
 ONT_ASSEMBLY_QUALITY="True"
 ROTATION="True"
 SCAFFOLD="False"
@@ -381,7 +382,7 @@ USE_PORECHOP="True"
 USE_FILTLONG="True"
 USE_RASUSA="False"
 PORECHOP_ARGS="''"
-RASUSA_ARGS="'-c 150 -g 5MB -O g'"
+RASUSA_ARGS="'-c 100 -g 5MB -O g'"
 FILTLONG_ARGS="'--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'"
 FLYE_ARGS="'-i 3'"
 USE_RACON="False"
@@ -394,8 +395,8 @@ PYPOLCA_ARGS="''"
 CLEAN_ASSEMBLIES="True"
 COVERAGE_CUTOFF="5"
 LENGTH_CUTOFF="0"
+USE_QUALIMAP="False"
 QUALIMAP_ARGS="--java-mem-size=5G"
-ASSEMBLE_PLASMIDS="True"
 PLASSEMBLER_STRATEGY="hybrid"
 PLASSEMBLER_DB= 
 PLASSEMBLER_ARGS="''"
@@ -412,7 +413,7 @@ usage() {
   msg_ns $BOLD"USAGE:"$NOFORMAT
   msg_ns "   $PROGNAME -l <long_reads> -o <working_dir>                                     # One sample - nanopore only"
   msg_ns "   $PROGNAME -l <long_reads> -1 <illumina_r1> -2 <illumina_r2> -o <working_dir>   # One sample - nanopore + short reads"
-  msg_ns "   $PROGNAME -t <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples"
+  msg_ns "   $PROGNAME -i <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples"
   msg_ns "------------------------------------------------------------------------------"
   msg_ns $BOLD"INPUT:"$NOFORMAT
   msg_ns ${PURPLE_BOLD}"   SINGLE SAMPLE"$NOFORMAT
@@ -421,26 +422,27 @@ usage() {
   msg_ns "   -2,  --illumina_r2 XXX     Reverse read of illumina - must be compressed in gz format"
   msg_ns "   -n,  --name XXX            Sample name. Default: $SAMPLE_NAME"
   msg_ns ${PURPLE_BOLD}"   MULTIPLE SAMPLES"$NOFORMAT
-  msg_ns "   -t, --sample_table XXX      FILE specifies samples, data types and paths to fastq files"
+  msg_ns "   -i, --input_table XXX      FILE specifies samples, data types and paths to fastq files"
   msg_ns "                               Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2"
-  msg_ns "   -f, --table_format XXX      Format of sample table '-t'. Select between $SAMPLETABLE_FORMAT_OPTIONS"
+  msg_ns "   -f, --table_format XXX      Format of sample table '-i'. Select between $SAMPLETABLE_FORMAT_OPTIONS"
   msg_ns $BOLD"OUTPUT:"$NOFORMAT
   msg_ns "   -o, --output-directory XXX Working directory (default: output_dir_[time stamp]/)"
   msg_ns "   -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs"
   msg_ns $BOLD"WORKFLOW:"$NOFORMAT
   msg_ns ${PURPLE_BOLD}"   MODULES "$NOFORMAT
   msg_ns "   --read_qc BOOL             [True|False] - qc nanopore reads with filtlong, porechop and nanoq. (Default: $READ_QUALITY)"
-  msg_ns "   --assembly_qc BOOL         [True|False] - qc assembly with qualimap and seqkit. (Default: $ONT_ASSEMBLY_QUALITY)"
+  # msg_ns "   --assembly_qc BOOL         [True|False] - qc assembly with qualimap and seqkit. (Default: $ONT_ASSEMBLY_QUALITY)"
   msg_ns "   --long_read_polish BOOL    [True|False] - Polish assemblies with long reads. (Default: $LONG_READ_POLISH)"
   msg_ns "   --short_read_polish BOOL   [True|False] - Polish assemblies with short reads. (Default: $SHORT_READ_POLISH)"
   msg_ns "   --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: $ROTATION)"
+  msg_ns "   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: $ASSEMBLE_PLASMIDS)"
   # msg_ns "   --scaffold                 True or False - use ragtag for scaffolding and referenceseeker to select the reference. Default: True"
   msg_ns $BOLD"SETTINGS:"$NOFORMAT
   msg_ns ${PURPLE_BOLD}"   READ QC "$NOFORMAT
-  msg_ns "   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: $USE_PORECHOP)"
+  msg_ns "   --use_porechop BOOL        [True|False] - use Porechop_abi for adapter trimming. (Default: $USE_PORECHOP)"
   msg_ns "   --subsample_w_rasusa BOOL  [True|False] - use rasusa for read subsampling. (Default: $USE_RASUSA)"
   msg_ns "   --use_filtlong BOOL        [True|False] - use Filtlong for read filtering. (Default: $USE_FILTLONG)"
-  msg_ns "   --porechop_args XXX        Arguments to be passed to porechop. (Default $PORECHOP_ARGS)"
+  msg_ns "   --porechop_args XXX        Arguments to be passed to porechop_abi. (Default $PORECHOP_ARGS)"
   msg_ns "   --rasusa_args XXX          Rasusa Arguments. (Default $RASUSA_ARGS)"
   msg_ns "   --filtlong_args XXX        Filtlong Arguments. (Default $FILTLONG_ARGS)"
   msg_ns ${PURPLE_BOLD}"   ASSEMBLY"$NOFORMAT
@@ -453,19 +455,19 @@ usage() {
   msg_ns "   --use_polypolish BOOL      [True|False] - Polish assemblies with Polypolish. (Default: $USE_POLYPOLISH)"
   msg_ns "   --polypolish_iteration N   Number of polishing iteration with Polypolish. (Default: $POLYPOLISH_ITERATION)"
   msg_ns "   --pypolca_args XXX         Arguments to be passed to Pypolca. (Default: $PYPOLCA_ARGS)"
-  msg_ns ${PURPLE_BOLD}"   ASSEMBLY QC "$NOFORMAT
+  msg_ns ${PURPLE_BOLD}"   ASSEMBLY Filtering + QC "$NOFORMAT
   msg_ns "   --clean_assemblies BOOL    [True|False] - Filter out DCS sequences. (Default: $CLEAN_ASSEMBLIES)"
   msg_ns "   --min_cov N                Coverage cutoff. Discard contigs with coverage below this value. (Default: $COVERAGE_CUTOFF)"
   msg_ns "   --min_len N                Length cutoff. Discard contigs with length below this value. (Default: $LENGTH_CUTOFF)"
+  msg_ns "   --use_qualimap BOOL        [True|False] - qc assembly with qualimap. (Default: $USE_QUALIMAP)"
   msg_ns "   --qualimap_args XXX        Arguments to be passed to Qualimap. (Default: $QUALIMAP_ARGS)"
   msg_ns ${PURPLE_BOLD}"   PLASMID ASSEMBLY"$NOFORMAT
-  msg_ns "   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: $ASSEMBLE_PLASMIDS)"
   # msg_ns "   --plassembler_strategy XXX [hybrid|long] - detect plasmids with short or long reads . (Default: $PLASSEMBLER_STRATEGY)"
   msg_ns "   --plassembler_db  XXX      Plassembler database. (Default: $PLASSEMBLER_DB)"
   msg_ns "   --plassembler_args XXX     Arguments to be passed to Plassembler. (Default: $PLASSEMBLER_ARGS)"
   msg_ns $BOLD"EXECUTION:"$NOFORMAT
   msg_ns "   -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)"
-  msg_ns "   -T, --threads N             Number of threads to use when executing the workflow (default: $THREADS)"
+  msg_ns "   -t, --threads N             Number of threads to use when executing the workflow (default: $THREADS)"
   msg_ns "   --conda-prefix XX           Directory to store conda environments and their archives (default: $PROGNAME/condaenvs)"
   # msg_ns "   -S, --screen               Start a GNU Screen session for the workflow execution. Screen command must be callable"
   msg_ns $BOLD"GENERAL:"$NOFORMAT
@@ -525,7 +527,7 @@ parse_params() {
       fi
       ;;
 
-    -t | --sample_table)
+    -i | --input_table)
       if [[ "${2-}" ]]; then
         SAMPLETABLE_INPUT="${2-}"
         shift 2
@@ -533,7 +535,7 @@ parse_params() {
           die "Can not detect ${SAMPLETABLE_INPUT}"
         fi
       else
-        die "Please provide an argument for -t/--sample_table - exit"
+        die "Please provide an argument for i/--input_table - exit"
       fi
       ;;
 
@@ -581,26 +583,6 @@ parse_params() {
         shift 2
       else
         die "Invalid argument for --read_qc. Please provide either 'true' or 'false'."
-      fi
-      ;;
-
-    --assembly_qc)
-      if [[ "${2-}" ]]; then
-        ONT_ASSEMBLY_QUALITY=$(to_lowercase "$2")
-        case "$ONT_ASSEMBLY_QUALITY" in
-          true)
-            ONT_ASSEMBLY_QUALITY=True
-            ;;
-          false)
-            ONT_ASSEMBLY_QUALITY=False
-            ;;
-          *)
-            die "Invalid argument for --assembly_qc. Please provide either 'true' or 'false'."
-            ;;
-        esac
-        shift 2
-      else
-        die "Invalid argument for --assembly_qc. Please provide either 'true' or 'false'."
       fi
       ;;
 
@@ -890,6 +872,26 @@ parse_params() {
       fi
       ;;
 
+    --use_qualimap)
+      if [[ "${2-}" ]]; then
+        USE_QUALIMAP=$(to_lowercase "$2")
+        case "$USE_QUALIMAP" in
+          true)
+            USE_QUALIMAP=True
+            ;;
+          false)
+            USE_QUALIMAP=False
+            ;;
+          *)
+            die "Invalid argument for --use_qualimap. Please provide either 'true' or 'false'."
+            ;;
+        esac
+        shift 2
+      else
+        die "Invalid argument for --use_qualimap. Please provide either 'true' or 'false'."
+      fi
+      ;;
+
     --qualimap_args)
       if [[ "${2-}" ]]; then
         QUALIMAP_ARGS="$2"
@@ -942,7 +944,7 @@ parse_params() {
       shift
       ;;
 
-    -T|--threads)
+    -t|--threads)
       if [[ "${2-}" ]]; then
         THREADS="$2"
         if ! is_number "$THREADS"; then
@@ -1035,8 +1037,8 @@ setup_colors
 
 if [[ ! -f "$LONG_READS" ]]; then
   if [[ ! -f "$SAMPLETABLE_INPUT" ]]; then
-    die "Use '-t' or '-l'. 
-     - To process multiple samples, use '-t' with a sample table. 
+    die "Use '-i' or '-l'. 
+     - To process multiple samples, use '-i' with a sample table. 
      - For single samples, use '-l' to specify the path to the nanopore data - exit"
   fi
 fi
@@ -1196,7 +1198,7 @@ check_duplicate_sample_names() { #Sample table in CSV format
   duplicates=$(csvtk cut -f sample "$SAMPLEFILE" | csvtk del-header | sort | uniq -d)
 
   if [[ -n "$duplicates" ]]; then
-    die "The following samples are duplicated in the sample table:\n$duplicates \n\nCheck if your samples are formatted correctly! \nAlternatively, please provide a sample table with the '-t' flag.\n\nFormat:\n$SAMPLETABLEFORMAT"
+    die "The following samples are duplicated in the sample table:\n$duplicates \n\nCheck if your samples are formatted correctly! \nAlternatively, please provide a sample table with the '-i' flag.\n\nFormat:\n$SAMPLETABLEFORMAT"
   else
     true
   fi
@@ -1221,7 +1223,7 @@ check_duplicate_sample_names() { #Sample table in CSV format
     SAMPLE="${SAMPLE_NAME},nanopore,${LONG_READS},," 
     echo -ne "$HEADER\n$SAMPLE\n" > "$DIR_INPUTSAMPLES/$TIME"_samples.csv
     SHORT_READ_POLISH="False"
-    ASSEMBLE_PLASMIDS="False"
+    # ASSEMBLE_PLASMIDS="False"
   fi 
 
 SAMPLETABLE="$DIR_INPUTSAMPLES"/"$TIME"_samples.csv                                                                                                                                           #"$OUTDIR/samples.tsv"
@@ -1229,7 +1231,7 @@ SAMPLETABLE="$DIR_INPUTSAMPLES"/"$TIME"_samples.csv                             
 fi
 
 #=============================================================
-# if '-t' is set, check the format of the given table
+# if '-i' is set, check the format of the given table
 #=============================================================
 
 if [[ -f "$SAMPLETABLE_INPUT" ]]; then
@@ -1376,21 +1378,18 @@ if [[ -e "$OUTDIR"/tmp_parse_samples_table.success ]]; then
   CONFIG+="snakemake_dir:             ${RULESDIR}/\n"
   CONFIG+="working_dir:               ${OUTDIR}/\n"
   CONFIG+="samples:                   ${SAMPLETABLE}\n"
-  CONFIG+="referenceseeker_database: '${REFERENCESEEKER_DATABASE}'\n"
   CONFIG+="\n"
   echo -e "${CONFIG}" >"${OUTDIR}"/config.yaml
 
   cat <<CONFIG_SETTINGS >>"${OUTDIR}"/config.yaml
 READ_QUALITY:             ${READ_QUALITY}
-ONT_ASSEMBLY:             ${ONT_ASSEMBLY}
 LONG_READ_POLISH:         ${LONG_READ_POLISH}
 SHORT_READ_POLISH:        ${SHORT_READ_POLISH}
-ONT_ASSEMBLY_QUALITY:     ${ONT_ASSEMBLY_QUALITY}
+assemble_plasmids:        ${ASSEMBLE_PLASMIDS}
 ROTATION:                 ${ROTATION}
-SCAFFOLDING:              ${SCAFFOLD}  
 
 
-#read qc 
+# Read qc 
 use_porechop:             ${USE_PORECHOP}
 use_rasusa:               ${USE_RASUSA}
 use_filtlong:             ${USE_FILTLONG}
@@ -1398,10 +1397,10 @@ porechop_args:            ${PORECHOP_ARGS}
 rasusa_args:              ${RASUSA_ARGS}
 filtlong_args:            ${FILTLONG_ARGS}
 
-#assembly
+# Assembly
 flye_args:                ${FLYE_ARGS}
 
-#polishing
+# Polishing
 # if LONG_READ_POLISH is False, these values are ignored
 use_racon:                ${USE_RACON} 
 racon_iteration:          ${RACON_ITERATION}
@@ -1413,14 +1412,16 @@ use_polypolish:           ${USE_POLYPOLISH}
 polypolish_iteration:     ${POLYPOLISH_ITERATION}
 pypolca_args:             ${PYPOLCA_ARGS}
 
-#clean assemblies
+# Clean assemblies -> filter assemblies from DCS, filter for coverage and length cutoff
 clean_assemblies:         ${CLEAN_ASSEMBLIES}
 coverage_cutoff:          ${COVERAGE_CUTOFF} 
 length_cutoff:            ${LENGTH_CUTOFF}
+
+# Assembly qc
+use_qualimap:             ${USE_QUALIMAP}
 qualimap_args:            ${QUALIMAP_ARGS}
 
-# plsamid_assembly
-assemble_plasmids:        ${ASSEMBLE_PLASMIDS}
+# Plsamid assembly
 plassembler_strategy:     ${PLASSEMBLER_STRATEGY}     
 plassembler_db:           ${PLASSEMBLER_DB}
 plassembler_args:         ${PLASSEMBLER_ARGS}

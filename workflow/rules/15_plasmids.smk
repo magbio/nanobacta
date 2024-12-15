@@ -139,7 +139,7 @@ rule summary_plassembler:
     input: 
         expand(rules.add_sample_name_to_plassembler.output, sample =SAMPLES_NP) 
     output:
-        results_all_samples_dir + "plassembler_summary.tsv",
+        results_all_samples_dir + "plasmid_summary.tsv",
     shell:  
         """
         csvtk concat -t {input}  -o {output}

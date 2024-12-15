@@ -49,7 +49,7 @@ rule clean_assemblies_from_dcs:
 rule filter_assembly_for_coverage:
     input:
         contig=rules.clean_assemblies_from_dcs.output.clean,
-        coverage=rules.copy_qualimap_output.output.coverage_per_contig,
+        coverage=rules.calculate_coverage.output.cov_contig,
         contam_contig_names = rules.clean_assemblies_from_dcs.output.contam_contig_names,
     output:
         high_cov_fasta=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.fasta",
@@ -76,3 +76,4 @@ rule final_assembly:
         final_polished=assembly_dir_all + "{sample}.fasta",
     shell:
         "cp {input} {output}"
+

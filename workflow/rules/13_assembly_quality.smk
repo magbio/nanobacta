@@ -25,15 +25,15 @@ def which_assembly():
 
 
 def ONT_ASSEMBLY_QUALITY():
-    if config["ONT_ASSEMBLY_QUALITY"] == True:
-        ONT_ASSEMBLY_QUALITY = [results_all_samples_dir + "assemblies_stats.xlsx"]
-        ONT_ASSEMBLY_QUALITY += [rules.collect_coverage_per_contig.output]
+    ONT_ASSEMBLY_QUALITY = [results_all_samples_dir + "assemblies_stats.xlsx"]
+    ONT_ASSEMBLY_QUALITY += [rules.collect_coverage_contig_all.output]
+    ONT_ASSEMBLY_QUALITY += [rules.bamtocov_version.output]
+    if config["use_qualimap"] == True:  
         # collect qualimap results with multi-bamqc only if more than one sample is analysed
         if len(samplesheet["sample"]) > 1:
             ONT_ASSEMBLY_QUALITY += [results_all_samples_dir + "coverage_qualimap.pdf"]
-        return ONT_ASSEMBLY_QUALITY
-    else:
-        return []
+    return ONT_ASSEMBLY_QUALITY
+
 
 
 """
@@ -59,6 +59,36 @@ rule minimap2_mapping:
             samtools sort -@ {threads} -o {output.mapping_bam}
         """
 
+rule calculate_coverage:
+    input:
+        mapping_bam=rules.minimap2_mapping.output.mapping_bam,
+    output:
+        cov=temp(results_per_sample_dir
+        + "{sample}/4_quality_ont_assembly/coverage_results.txt"),
+        cov_contig=temp(results_per_sample_dir
+        + "{sample}/4_quality_ont_assembly/coverage_contig.tsv"),
+        cov_sample=results_per_sample_dir
+        + "{sample}/4_quality_ont_assembly/coverage_sample.tsv",
+    conda:
+        envs_dir + "bamtocov.yaml"
+    shell:
+        r""" 
+        average-coverage.py {input.mapping_bam} -t -o {output.cov}
+        cat {output.cov} | 
+            csvtk rename -t -f 1,2 -n contig_nr,mean_coverage | 
+            csvtk mutate2 -t -e " '{wildcards.sample}' " -n sample --at 1 |
+            csvtk sort -t -k contig_nr -o {output.cov_contig}
+        
+        cat {output.cov} | grep "#Total" | sed -e 's/#Total/{wildcards.sample}/' > {output.cov_sample}
+        """
+
+rule bamtocov_version:
+    output:
+        version= results_all_samples_dir + "versions/bamtocov_version.txt",
+    conda:
+        envs_dir + "bamtocov.yaml"
+    shell:
+        "bamtocov -h | grep BamToCov &> {output}"
 
 rule qualimap:
     input:
@@ -76,6 +106,8 @@ rule qualimap:
         results_per_sample_dir + "{sample}/4_quality_ont_assembly/qualimap.log",
     params:
         qualimap_args=config["qualimap_args"],
+    resources:
+        mem_mb=4096,
     shell:
         """ 
         qualimap bamqc -bam {input.mapping_bam} \
@@ -149,6 +181,8 @@ rule qualimap_multibamqc:
         results_all_samples_dir + "qualimap_all/qualimap.log",
     params:
         qualimap_args=config["qualimap_args"] if config["qualimap_args"] is not None else '',
+    resources:
+        mem_mb=4096,
     shell:
         """
         qualimap multi-bamqc  -d {input} \

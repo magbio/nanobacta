@@ -14,25 +14,23 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 def ONT_ASSEMBLY():
-    if config["ONT_ASSEMBLY"] == True:
-        ONT_ASSEMBLY = [
-            expand(assembly_dir_all + "{sample}.fasta", sample=SAMPLES_NP),
-            rules.flye_version.output.version
-        ]
-        if config["LONG_READ_POLISH"] == True:
-            ONT_ASSEMBLY.append(
-                rules.medaka_version.output.version
+    ONT_ASSEMBLY = [
+        expand(assembly_dir_all + "{sample}.fasta", sample=SAMPLES_NP),
+        rules.flye_version.output.version
+    ]
+    if config["LONG_READ_POLISH"] == True:
+        ONT_ASSEMBLY.append(
+            rules.medaka_version.output.version
+            )
+    if config["SHORT_READ_POLISH"] == True:
+        ONT_ASSEMBLY.append(
+            [
+                expand(rules.polypolish_version.output.version, sample=SAMPLES_NP), 
+                rules.pypolca_version.output.version
+                ]
                 )
-        if config["SHORT_READ_POLISH"] == True:
-            ONT_ASSEMBLY.append(
-                [
-                    expand(rules.polypolish_version.output.version, sample=SAMPLES_NP), 
-                    rules.pypolca_version.output.version
-                    ]
-                    )
-        return ONT_ASSEMBLY
-    else:
-        return []
+    return ONT_ASSEMBLY
+
 
 
 def assembly_input():

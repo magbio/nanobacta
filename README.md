@@ -288,12 +288,12 @@ samtools fastq calls.bam | seqkit rmdup -o <sample_fastq>
 
 ### Assemblies from long read only approach
 
-[Genome assemblies (Chromosome only) using long read only approach](https://zenodo.org/records/13789020)
+[Genome assemblies (Chromosome only) using long read only approach](https://zenodo.org/records/14601976)
 
 
 ### Assemblies from short and long read approach
 
-[Genome assemblies (Chromosome only) using combined short and long read approach](https://zenodo.org/records/13789020)
+[Genome assemblies (Chromosome only) using combined short and long read approach](https://zenodo.org/records/14601976)
 
 
 ## License

@@ -3,7 +3,7 @@
 #date: April, 2, 2022
 #Author: Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
 
-VERSION='0.1.0 - 02-12-2022 beta'
+VERSION='0.2.0 - 15-12-2024'
 URL="https://gitlab.com/FLI_Bioinfo/nanobacta"
 AUTHOR="Mostafa Abdel-Glil"
 Email="mostafa.abdelglil@fli.de"
@@ -1035,13 +1035,21 @@ setup_colors
 # Check mandatory arguments
 # Sample table
 
-if [[ ! -f "$LONG_READS" ]]; then
-  if [[ ! -f "$SAMPLETABLE_INPUT" ]]; then
-    die "Use '-i' or '-l'. 
-     - To process multiple samples, use '-i' with a sample table. 
-     - For single samples, use '-l' to specify the path to the nanopore data - exit"
-  fi
+
+# Check if none of the required inputs are provided
+
+if [[ -z "${LONG_READS}" && -z "${SAMPLETABLE_INPUT}" ]]; then
+    die "You must provide one of the following arguments: '-i' or '-l'
+         - To process multiple samples, use '-i' with a sample table. 
+         - For single samples, use '-l' to specify the path to the nanopore data."
+elif [[ ! -z "${LONG_READS}" && ! -f "${LONG_READS}" ]]; then
+    die "The file specified for '-l' (--long_reads) does not exist: ${LONG_READS}"
+elif [[ ! -z "${SAMPLETABLE_INPUT}" && ! -f "${SAMPLETABLE_INPUT}" ]]; then
+    die "The file specified for '-i' (--input_table) does not exist: ${SAMPLETABLE_INPUT}"
+elif [[ ! -z "${LONG_READS}" && ! -z "${SAMPLETABLE_INPUT}" ]]; then
+    die "You cannot use both '-i' and '-l' together."
 fi
+
 
 
 # Check optional arguments
@@ -1461,13 +1469,13 @@ if [[ -f "${OUTDIR}/tmp_create_config.success" ]]; then
       export THREADS
       export OUTDIR
       export CONDAENVS
-      screen -mDL -d -Logfile ${OUTDIR}/${TIME}_snakemake.log sh -c 'snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory "${OUTDIR}" --conda-prefix ${CONDAENVS} --rerun-triggers mtime --nocolor -q progress -p' || die "can not execute the workflow in a separate screen session. Please check if 'screen' is callable"
+      screen -mDL -d -Logfile ${OUTDIR}/${TIME}_snakemake.log sh -c 'snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory "${OUTDIR}" --conda-prefix ${CONDAENVS} --rerun-triggers mtime --nocolor -p' || die "can not execute the workflow in a separate screen session. Please check if 'screen' is callable"
       msg "\n\n    ${GREEN}${BOLD}---THE WORKFLOW IS CURRENTLY RUNNING IN A SEPARATE SCREEN SESSION---${NOFORMAT} \nYou can monitor log info & errors in this file: ${OUTDIR}/${TIME}_snakemake.log \nOR: Run the command 'screen -r' to reattach screen sessions\n\nYou can close this window or switch to other work :) \n"
     else
       msg "Executing the workflow - this may take a while"
-      msg "snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -q progress -p" 
+      msg "snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -p" 
       if [[ $QUIET != true ]]; then
-        script -e -q -c "snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -q progress -p " ${OUTDIR}/snakemake.typescript
+        script -e -q -c "snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -p " ${OUTDIR}/snakemake.typescript
         # snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -q progress -p
       else
         snakemake -s ${RULESDIR}/Snakefile -c ${THREADS} --use-conda -k --ri --configfile ${OUTDIR}/config.yaml --directory ${OUTDIR} --conda-prefix ${CONDAENVS} --rerun-triggers mtime -q all

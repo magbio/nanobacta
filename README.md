@@ -7,24 +7,27 @@
 [![releases](https://badgen.net/gitlab/releases/FLI_bioinfo/nanobacta)](https://badgen.net/gitlab/releases/FLI_bioinfo/nanobacta)
 [![os](https://img.shields.io/badge/OS-Linux-brightgreen)]()
 
-# Nanopore reproducibility <!-- omit from toc -->
+# `Nanobacta` - Assemble Oxford Nanopore sequencing data of bacterial genomes<!-- omit from toc -->
 
-This repository contains the assembly workflow used to **evaluate reproducibility of nanopore sequencing with and without short-read polishing**.
+``nanobacta`` is a tool designed for assembling bacterial genomes from Oxford Nanopore sequencing data. It provides a  workflow for both approches: **long-read-only assemblies** and **hybrid assemblies (short and long reads)**.
 
-The manuscript detailing our analysis and results:  
+This assembly workflow was used to **evaluate reproducibility of nanopore sequencing**.
 
-_**Do Both! High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in sequencing accuracy and superior performance of combined short and long reads**_
+The manuscript detailing our analysis and results: **High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in its accuracy**
 
 ## Table of contents<!-- omit from toc -->
 
 - [Overview](#overview)
+- [Key Features](#key-features)
+  - [Two Assembly Approaches](#two-assembly-approaches)
+    - [Long-Read-Only Approach](#long-read-only-approach)
+    - [Short-and-Long-Read Approach](#short-and-long-read-approach)
 - [Installation](#installation)
 - [Usage](#usage)
   - [Full usage](#full-usage)
   - [Input](#input)
 - [Manuscript Data](#manuscript-data)
-  - [IDs and sample names](#ids-and-sample-names)
-  - [Basecalled FASTQ data](#basecalled-fastq-data)
+  - [Basecalled Nanopore FASTQ data](#basecalled-nanopore-fastq-data)
   - [Illumina MiSeq Data](#illumina-miseq-data)
   - [Assemblies from long read only approach](#assemblies-from-long-read-only-approach)
   - [Assemblies from short and long read approach](#assemblies-from-short-and-long-read-approach)
@@ -34,20 +37,53 @@ _**Do Both! High intra-laboratory reproducibility of nanopore sequencing in bact
 
 ![pic](misc/wf.png)
 
+## Key Features
+
+### Two Assembly Approaches  
+
+
+#### Long-Read-Only Approach  
+
+- Utilizes exclusively Nanopore long reads for assembly and polishing.
+
+1. **Read Quality Control** (optional):
+   - Read trimming, filtering, subsampling, and quality statistics
+   - Tools: Porechop_abi, Filtlong, Rasusa, NanoQ
+2. **Long Read Assembly**:
+   - Generate genome assembly using Flye.
+3. **Polishing** (optional):
+   - Correct errors using long-read polishers like Racon and Medaka.
+4. **Genome Reorientation** (optional):
+   - Use Dnaapler for correct genome orientation.
+5. **Assembly Filtering and QC**:
+   - Remove low-quality contigs or contamination, e.g. Removes contigs below threshold coverage and length or matching Lambda DNA.
+6. **Plasmid Recovery** (optional):
+   - Use Plassembler for detecting plasmids.
+
+#### Short-and-Long-Read Approach  
+
+* Follow the steps above, adding a step of error correction with short reads (Step: Polishing above)
+* Tools: Short-read trimming and polishing using Fastp, Polypolish, and Pypolca
+
 ## Installation
 
+You will need to install ``snakemake``. The following snakemake versions were tested:  ``7.28.2`` & ``8.10.0`` && ``8.25.3``. **It is recommended to use any of the tested versions.**
+
 ```bash
-# Install and activate snakemake
-mamba create -n snakemake -c conda-forge -c bioconda  snakemake==8.10.0 snakemake-wrapper-utils
-conda activate snakemake 
+# Install and activate snakemake using mamba or conda
+conda create -n nanobacta_env -c conda-forge -c bioconda  snakemake==8.25.3 snakemake-wrapper-utils
 
-# Obtain the nanobacta workflow 
-git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
+# Activate the conda environment
+conda activate nanobacta_env 
+
+# Obtain the nanobacta workflow, release version 0.2.0
+git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git --branch v0.2.0 $CONDA_PREFIX/opt/nanobacta
+
+# Link nanobacta executable somewhere in your $PATH e.g.
+ln -s $CONDA_PREFIX/opt/nanobacta/bin/nanobacta $CONDA_PREFIX/bin/ 
+
 # Call nanobacta as follow: 
-bash ./nanobacta/bin/nanobacta -h 
-
-# (optionally) link nanobacta executable somewhere in your $PATH e.g.
-ln -s `pwd`/nanobacta/bin/nanobacta $CONDA_PREFIX/bin/ 
+nanobacta -h 
 ```
 
 ## Usage
@@ -57,14 +93,14 @@ ln -s `pwd`/nanobacta/bin/nanobacta $CONDA_PREFIX/bin/
 ```bash
 Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes
 ------------------------------------------------------------------------------
-Version    : 0.1.0 - 02-12-2022 beta
+Version    : 0.2.0 - 15-12-2024
 Author     : Mostafa Abdel-Glil <mostafa.abdelglil@fli.de>
 Source code: https://gitlab.com/FLI_Bioinfo/nanobacta
 ------------------------------------------------------------------------------
 USAGE:
    nanobacta -l <long_reads> -o <working_dir>                                     # One sample - nanopore only
    nanobacta -l <long_reads> -1 <illumina_r1> -2 <illumina_r2> -o <working_dir>   # One sample - nanopore + short reads
-   nanobacta -t <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples
+   nanobacta -i <sample_table.xlsx> -f excel -o <working_dir>                     # multiple samples
 ------------------------------------------------------------------------------
 INPUT:
    SINGLE SAMPLE
@@ -73,43 +109,48 @@ INPUT:
    -2,  --illumina_r2 XXX     Reverse read of illumina - must be compressed in gz format
    -n,  --name XXX            Sample name. Default: sample
    MULTIPLE SAMPLES
-   -t, --sample_table XXX      FILE specifies samples, data types and paths to fastq files
+   -i, --input_table XXX      FILE specifies samples, data types and paths to fastq files
                                Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2
-   -f, --table_format XXX      Format of sample table '-t'. Select between {excel,csv,tsv} (default: tsv)
+   -f, --table_format XXX      Format of sample table '-i'. Select between {excel,csv,tsv}
 OUTPUT:
    -o, --output-directory XXX Working directory (default: output_dir_[time stamp]/)
    -w, --overwrite            Overwrite existing directory. Useful to append results to previous runs
 WORKFLOW:
    MODULES 
    --read_qc BOOL             [True|False] - qc nanopore reads with filtlong, porechop and nanoq. (Default: True)
-   --assembly_qc BOOL         [True|False] - qc assembly with qualimap and seqkit. (Default: True)
    --long_read_polish BOOL    [True|False] - Polish assemblies with long reads. (Default: True)
    --short_read_polish BOOL   [True|False] - Polish assemblies with short reads. (Default: True)
    --rotate_genome BOOL       [True|False] - use dnaapler to reorintate circularized contigs. (Default: True)
-   READ QC + ASSEMBLY
-   --filtlong_args XXX        Filtlong Arguments. Default '--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'
-   --use_porechop BOOL        [True|False] - use Porechop for adapter trimming. (Default: True)
-   --porechop_args XXX        Arguments to be passed to porechop. (Default '')
-   --flye_args XXX            Arguments to be passed to Flye. (Default '')
+   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: True)
+SETTINGS:
+   READ QC 
+   --use_porechop BOOL        [True|False] - use Porechop_abi for adapter trimming. (Default: True)
+   --subsample_w_rasusa BOOL  [True|False] - use rasusa for read subsampling. (Default: False)
+   --use_filtlong BOOL        [True|False] - use Filtlong for read filtering. (Default: True)
+   --porechop_args XXX        Arguments to be passed to porechop_abi. (Default '')
+   --rasusa_args XXX          Rasusa Arguments. (Default '-c 100 -g 5MB -O g')
+   --filtlong_args XXX        Filtlong Arguments. (Default '--min_mean_q 10 -t 400000000 --min_length 1000 -p 95')
+   ASSEMBLY
+   --flye_args XXX            Arguments to be passed to Flye. (Default '-i 3')
    POLISHING 
    --use_racon BOOL           [True|False] - Polish assemblies with racon. (Default: False)
    --racon_iteration N        Number of polishing iteration with Racon. (Default: 2)
-   --medaka_model XXX         Medaka model. Default: r1041_e82_400bps_sup_v4.3.0
+   --medaka_model XXX         Medaka model. Default: r1041_e82_400bps_bacterial_methylation
    --use_polypolish BOOL      [True|False] - Polish assemblies with Polypolish. (Default: True)
    --polypolish_iteration N   Number of polishing iteration with Polypolish. (Default: 1)
    --pypolca_args XXX         Arguments to be passed to Pypolca. (Default: '')
-   ASSEMBLY QC 
+   ASSEMBLY Filtering + QC 
    --clean_assemblies BOOL    [True|False] - Filter out DCS sequences. (Default: True)
    --min_cov N                Coverage cutoff. Discard contigs with coverage below this value. (Default: 5)
    --min_len N                Length cutoff. Discard contigs with length below this value. (Default: 0)
+   --use_qualimap BOOL        [True|False] - qc assembly with qualimap. (Default: False)
    --qualimap_args XXX        Arguments to be passed to Qualimap. (Default: --java-mem-size=5G)
    PLASMID ASSEMBLY
-   --assemble_plasmids BOOL   [True|False] - Assemble plasmids with Plassembler. (Default: True)
    --plassembler_db  XXX      Plassembler database. (Default: )
    --plassembler_args XXX     Arguments to be passed to Plassembler. (Default: '')
 EXECUTION:
    -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)
-   -T, --threads N             Number of threads to use when executing the workflow (default: 256)
+   -t, --threads N             Number of threads to use when executing the workflow (default: 256)
    --conda-prefix XX           Directory to store conda environments and their archives (default: nanobacta/condaenvs)
 GENERAL:
    -h, --help                  Show this help message and exit
@@ -147,42 +188,12 @@ GENERAL:
   - Processing multiple samples can be done as follow for both types of analysis, the "Long read only" and "Short and long read" analysis. 👉 Pay attention to the Column "data_type".
 
     ```bash
-    nanobacta -t <sample_table.xlsx> -f excel -o <working_dir>  
+    nanobacta -i <sample_table.xlsx> -f excel -o <working_dir>  
     ```
 
 ## Manuscript Data
 
-### IDs and sample names
-
-|Replicate     |Sample id per run |DNA Sample        |
-|:-------------|:-----------------|:-----------------|
-|ATCC25922_Rep1|17Y0242           |N0060-17Y0242-D02 |
-|ATCC25922_Rep2|17Y0242           |N0061-17Y0242-D02 |
-|ATCC25922_Rep3|17Y0242           |N0062-17Y0242-D02 |
-|ATCC25922_Rep4|17Y0242           |N0068-17Y0242-D02 |
-|ATCC25922_Rep5|17Y0242           |N0073-17Y0242-D02 |
-|ATCC35218_Rep1|17Y0243           |N0060-17Y0243-D01 |
-|ATCC35218_Rep2|17Y0243           |N0061-17Y0243-D01 |
-|ATCC35218_Rep3|17Y0243           |N0062-17Y0243-D01 |
-|ATCC35218_Rep4|17Y0243           |N0063-17Y0243-D01 |
-|ATCC35218_Rep5|17Y0243           |N0065-17Y0243-D01 |
-|DSM18211_Rep1 |13RY0008          |N0051-13RY0008-D01|
-|DSM18211_Rep2 |13RY0008          |N0052-13RY0008-D01|
-|DSM18211_Rep3 |13RY0008          |N0060-13RY0008-D01|
-|DSM18211_Rep4 |13RY0008          |N0061-13RY0008-D01|
-|DSM18211_Rep5 |13RY0008          |N0062-13RY0008-D01|
-|DSM30007_Rep1 |18Y0001           |N0060-18Y0001-D03 |
-|DSM30007_Rep2 |18Y0001           |N0061-18Y0001-D03 |
-|DSM30007_Rep3 |18Y0001           |N0062-18Y0001-D03 |
-|DSM30007_Rep4 |18Y0001           |N0064-18Y0001-D03 |
-|DSM30007_Rep5 |18Y0001           |N0066-18Y0001-D03 |
-|DSM30104_Rep1 |14RY0049          |N0060-14RY0049-D01|
-|DSM30104_Rep2 |14RY0049          |N0061-14RY0049-D01|
-|DSM30104_Rep3 |14RY0049          |N0062-14RY0049-D01|
-|DSM30104_Rep4 |14RY0049          |N0067-14RY0049-D01|
-|DSM30104_Rep5 |14RY0049          |N0072-14RY0049-D01|
-
-### Basecalled FASTQ data
+### Basecalled Nanopore FASTQ data
 
 - Basecall command
 
@@ -201,43 +212,79 @@ samtools fastq calls.bam | seqkit rmdup -o <sample_fastq>
 
 ```
 
-|DNA replicates|Basecalled ONT Reads |SRA accession                                                      |
-|:-------------|:--------------------|:------------------------------------------------------------------|
-|ATCC25922_Rep1|N0060-17Y0242-D02    |[SRR30655755](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655755)|
-|ATCC25922_Rep2|N0061-17Y0242-D02    |[SRR30655754](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655754)|
-|ATCC25922_Rep3|N0062-17Y0242-D02    |[SRR30655753](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655753)|
-|ATCC25922_Rep4|N0068-17Y0242-D02    |[SRR30655752](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655752)|
-|ATCC25922_Rep5|N0073-17Y0242-D02    |[SRR30655751](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655751)|
-|ATCC35218_Rep1|N0060-17Y0243-D01    |[SRR30655749](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655749)|
-|ATCC35218_Rep2|N0061-17Y0243-D01    |[SRR30655748](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655748)|
-|ATCC35218_Rep3|N0062-17Y0243-D01    |[SRR30655746](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655746)|
-|ATCC35218_Rep4|N0063-17Y0243-D01    |[SRR30655745](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655745)|
-|ATCC35218_Rep5|N0065-17Y0243-D01    |[SRR30655744](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655744)|
-|DSM18211_Rep1 |N0051-13RY0008-D01   |[SRR30655759](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655759)|
-|DSM18211_Rep2 |N0052-13RY0008-D01   |[SRR30655758](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655758)|
-|DSM18211_Rep3 |N0060-13RY0008-D01   |[SRR30655747](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655747)|
-|DSM18211_Rep4 |N0061-13RY0008-D01   |[SRR30655736](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655736)|
-|DSM18211_Rep5 |N0062-13RY0008-D01   |[SRR30655735](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655735)|
-|DSM30007_Rep1 |N0060-18Y0001-D03    |[SRR30655742](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655742)|
-|DSM30007_Rep2 |N0061-18Y0001-D03    |[SRR30655741](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655741)|
-|DSM30007_Rep3 |N0062-18Y0001-D03    |[SRR30655740](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655740)|
-|DSM30007_Rep4 |N0064-18Y0001-D03    |[SRR30655739](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655739)|
-|DSM30007_Rep5 |N0066-18Y0001-D03    |[SRR30655738](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655738)|
-|DSM30104_Rep1 |N0060-14RY0049-D01   |[SRR30655733](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655733)|
-|DSM30104_Rep2 |N0061-14RY0049-D01   |[SRR30655732](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655732)|
-|DSM30104_Rep3 |N0062-14RY0049-D01   |[SRR30655731](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655731)|
-|DSM30104_Rep4 |N0067-14RY0049-D01   |[SRR30655730](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655730)|
-|DSM30104_Rep5 |N0072-14RY0049-D01   |[SRR30655757](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655757)|
+|DNA replicates (Nanopore)|Flowcell   |Sequencing kit|SRA accession                                                    |
+|:------------------------|:----------|:-------------|:----------------------------------------------------------------|
+|ATCC25922_Rep1_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655755](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655755)|
+|ATCC25922_Rep2_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655754](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655754)|
+|ATCC25922_Rep3_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655753](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655753)|
+|ATCC25922_Rep4_ONT       |FLO-FLG114 |SQK-NBD114.24 |[SRR30655752](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655752)|
+|ATCC25922_Rep5_ONT       |FLO-FLG114 |SQK-NBD114.24 |[SRR30655751](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655751)|
+|ATCC25922_Rep6_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896192](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896192)|
+|ATCC25922_Rep7_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896181](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896181)|
+|ATCC25922_Rep8_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896175](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896175)|
+|ATCC35218_Rep1_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655749](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655749)|
+|ATCC35218_Rep2_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655748](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655748)|
+|ATCC35218_Rep3_ONT       |FLO-MIN114 |SQK-NBD114.24 |[SRR30655746](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655746)|
+|ATCC35218_Rep4_ONT       |FLO-FLG114 |SQK-NBD114.24 |[SRR30655745](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655745)|
+|ATCC35218_Rep5_ONT       |FLO-FLG114 |SQK-NBD114.24 |[SRR30655744](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655744)|
+|ATCC35218_Rep6_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896232](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896232)|
+|ATCC35218_Rep7_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896231](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896231)|
+|ATCC35218_Rep8_ONT       |FLO-MIN114 |SQK-RBK114.24 |[SRR31896230](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896230)|
+|DSM18211_Rep1_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655747](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655747)|
+|DSM18211_Rep2_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655736](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655736)|
+|DSM18211_Rep3_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655735](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655735)|
+|DSM18211_Rep4_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655759](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655759)|
+|DSM18211_Rep5_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655758](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655758)|
+|DSM18211_Rep6_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896223](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896223)|
+|DSM18211_Rep7_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896222](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896222)|
+|DSM18211_Rep8_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896221](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896221)|
+|DSM30007_Rep1_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655742](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655742)|
+|DSM30007_Rep2_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655741](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655741)|
+|DSM30007_Rep3_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655740](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655740)|
+|DSM30007_Rep4_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655739](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655739)|
+|DSM30007_Rep5_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655738](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655738)|
+|DSM30007_Rep6_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896215](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896215)|
+|DSM30007_Rep7_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896213](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896213)|
+|DSM30007_Rep8_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896212](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896212)|
+|DSM30104_Rep1_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655733](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655733)|
+|DSM30104_Rep2_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655732](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655732)|
+|DSM30104_Rep3_ONT        |FLO-MIN114 |SQK-NBD114.24 |[SRR30655731](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655731)|
+|DSM30104_Rep4_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655730](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655730)|
+|DSM30104_Rep5_ONT        |FLO-FLG114 |SQK-NBD114.24 |[SRR30655757](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655757)|
+|DSM30104_Rep6_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896206](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896206)|
+|DSM30104_Rep7_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896205](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896205)|
+|DSM30104_Rep8_ONT        |FLO-MIN114 |SQK-RBK114.24 |[SRR31896204](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896204)|
+
 
 ### Illumina MiSeq Data
 
-|DNA samples|Illumina Reads                        |SRA accession                                                      |
-|:----------|:-------------------------------------|:------------------------------------------------------------------|
-|ATCC25922  |17Y0242-D02-L050-P050_S28_L001_R1_001 |[SRR30655750](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655750)|
-|ATCC35218  |17Y0243-D01-L050-P050_S29_L001_R1_001 |[SRR30655743](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655743)|
-|DSM18211   |13RY0008-D01-L050-P050_S32_L001_R1_001|[SRR30655734](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655734)|
-|DSM30007   |18Y0001-D03-L050-P050_S30_L001_R1_001 |[SRR30655737](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655737)|
-|DSM30104   |14RY0049-D01-L050-P050_S31_L001_R1_001|[SRR30655756](https://www.ncbi.nlm.nih.gov/sra/?term=SRR30655756)
+|DNA replicates (Illumina)|SRA accession                                                    |
+|:------------------------|:----------------------------------------------------------------|
+|17Y0242_Rep1_ILL         |[SRR31896202](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896202)|
+|17Y0242_Rep2_ILL         |[SRR31896201](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896201)|
+|17Y0242_Rep3_ILL         |[SRR31896200](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896200)|
+|17Y0242_Rep4_ILL         |[SRR31896199](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896199)|
+|17Y0242_Rep5_ILL         |[SRR31896198](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896198)|
+|17Y0243_Rep1_ILL         |[SRR31896197](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896197)|
+|17Y0243_Rep2_ILL         |[SRR31896196](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896196)|
+|17Y0243_Rep3_ILL         |[SRR31896195](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896195)|
+|17Y0243_Rep4_ILL         |[SRR31896194](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896194)|
+|17Y0243_Rep5_ILL         |[SRR31896193](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896193)|
+|13RY0008_Rep1_ILL        |[SRR31896191](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896191)|
+|13RY0008_Rep2_ILL        |[SRR31896190](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896190)|
+|13RY0008_Rep3_ILL        |[SRR31896189](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896189)|
+|13RY0008_Rep4_ILL        |[SRR31896188](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896188)|
+|13RY0008_Rep5_ILL        |[SRR31896187](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896187)|
+|18Y0001_Rep1_ILL         |[SRR31896186](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896186)|
+|18Y0001_Rep2_ILL         |[SRR31896185](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896185)|
+|18Y0001_Rep3_ILL         |[SRR31896184](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896184)|
+|18Y0001_Rep4_ILL         |[SRR31896183](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896183)|
+|18Y0001_Rep5_ILL         |[SRR31896182](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896182)|
+|14RY0049_Rep1_ILL        |[SRR31896180](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896180)|
+|14RY0049_Rep2_ILL        |[SRR31896179](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896179)|
+|14RY0049_Rep3_ILL        |[SRR31896178](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896178)|
+|14RY0049_Rep4_ILL        |[SRR31896177](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896177)|
+|14RY0049_Rep5_ILL        |[SRR31896176](https://www.ncbi.nlm.nih.gov/sra/?term=SRR31896176)|
 
 ### Assemblies from long read only approach
 

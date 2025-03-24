@@ -13,7 +13,7 @@ This assembly workflow was used to **evaluate reproducibility of nanopore sequen
 
 ## Citation <!-- omit from toc -->
 
-Abdel-Glil, Mostafa Y., Christian Brandt, Mathias W. Pletz, Heinrich Neubauer and Lisa Sprague (2025): **High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in its accuracy.** Microbial Genomics | [DOI 10.1099/mgen.0.001372]()
+Abdel-Glil, Mostafa Y., Christian Brandt, Mathias W. Pletz, Heinrich Neubauer and Lisa Sprague (2025): **High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in its accuracy.** Microbial Genomics | [DOI 10.1099/mgen.0.001372](https://doi.org/10.1099/mgen.0.001372)
 
 **nanobacta** uses a number of software, which should also be cited (see [**References**](#references) below).
 

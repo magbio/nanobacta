@@ -2,5 +2,6 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
+  - python > 3.10.0
   - bamtocov == 2.7.0
 

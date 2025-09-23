@@ -105,6 +105,7 @@ rule run_porechop:
         read=lambda wildcards: get_nanopore_fastq(wildcards),
     output:
         trimmed_reads=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/trimmed.fastq"),
+        temp_trim_reads=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/temp_trimmed.fastq"),
     threads: 16
     conda:
         envs_dir + "porechop.yaml"
@@ -115,10 +116,12 @@ rule run_porechop:
     params:
         porechop_args=config["porechop_args"] if config["porechop_args"] is not None else '',
     shell:
+        # add seqkit rename to avoid error due to duplicated ids after trimming (so far no release of this fix): https://github.com/bonsai-team/Porechop_ABI/issues/25, https://github.com/bonsai-team/Porechop_ABI/pull/17
         """
         porechop_abi {params.porechop_args} -t {threads} \
             -i {input.read} \
-            -o {output.trimmed_reads} 2>&1 | tee {log} >/dev/null 
+            -o {output.temp_trim_reads} 2>&1 | tee {log} >/dev/null 
+        seqkit rename --quiet -o {output.trimmed_reads} {output.temp_trim_reads}
         """
 
 

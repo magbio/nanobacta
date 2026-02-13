@@ -121,7 +121,7 @@ rule run_porechop:
         porechop_abi {params.porechop_args} -t {threads} \
             -i {input.read} \
             -o {output.temp_trim_reads} 2>&1 | tee {log} >/dev/null 
-        seqkit rename --quiet -o {output.trimmed_reads} {output.temp_trim_reads}
+        seqkit rename --quiet --id-regexp "^([^[:space:]]+)" -o {output.trimmed_reads} {output.temp_trim_reads}
         """
 
 

@@ -63,7 +63,7 @@ conda create -n nanobacta_env -c conda-forge -c bioconda  snakemake==8.25.3 snak
 conda activate nanobacta_env 
 
 # Obtain the nanobacta workflow, release version 0.2.0
-git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git --branch v0.2.0 $CONDA_PREFIX/opt/nanobacta
+git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git $CONDA_PREFIX/opt/nanobacta
 
 # Link nanobacta executable somewhere in your $PATH e.g.
 ln -s $CONDA_PREFIX/opt/nanobacta/bin/nanobacta $CONDA_PREFIX/bin/ 

@@ -374,7 +374,7 @@ READ_QUALITY="True"
 ONT_ASSEMBLY="True"
 LONG_READ_POLISH="True"
 SHORT_READ_POLISH="True"
-ASSEMBLE_PLASMIDS="True"
+ASSEMBLE_PLASMIDS="False"
 ONT_ASSEMBLY_QUALITY="True"
 ROTATION="True"
 SCAFFOLD="False"
@@ -400,6 +400,31 @@ QUALIMAP_ARGS="--java-mem-size=5G"
 PLASSEMBLER_STRATEGY="hybrid"
 PLASSEMBLER_DB= 
 PLASSEMBLER_ARGS="''"
+
+
+# ------------------------------------------------------------
+# Persist user-wide settings (remember conda prefix)
+# ------------------------------------------------------------
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nanobacta"
+CONFIG_FILE="$CONFIG_DIR/config"
+
+load_user_config() {
+  [[ -f "$CONFIG_FILE" ]] || return 0
+  # shellcheck disable=SC1090
+  source "$CONFIG_FILE"
+}
+
+save_user_config() {
+  mkdir -p "$CONFIG_DIR"
+  {
+    echo "# Auto-written by $PROGNAME on $(date -Iseconds)"
+    echo "CONDAENVS=$(printf '%q' "$CONDAENVS")"
+  } > "$CONFIG_FILE"
+}
+
+load_user_config
+
+CONDAENVS_EFFECTIVE="${CONDAENVS:-$DEFAULT_CONDAENVS}"
 
 #make a help MSG and pass arguments (arguments will overwrite the parametrs in $BASHCONFIG)
 usage() {
@@ -468,7 +493,8 @@ usage() {
   msg_ns $BOLD"EXECUTION:"$NOFORMAT
   msg_ns "   -X, --do_not_run            Do not execute snakemake workflow after configuration (default OFF)"
   msg_ns "   -t, --threads N             Number of threads to use when executing the workflow (default: $THREADS)"
-  msg_ns "   --conda-prefix XX           Directory to store conda environments and their archives (default: $PROGNAME/condaenvs)"
+  msg_ns "   --conda-prefix XX           Directory to store conda envs:"
+  msg_ns "                                   default: ${CONDAENVS_EFFECTIVE}"
   # msg_ns "   -S, --screen               Start a GNU Screen session for the workflow execution. Screen command must be callable"
   msg_ns $BOLD"GENERAL:"$NOFORMAT
   msg_ns "   -h, --help                  Show this help message and exit"
@@ -960,6 +986,7 @@ parse_params() {
       if [[ "${2-}" ]]; then
         CONDAENVS=$(remove_trailing_slash "${2-}")
         shift 2
+        save_user_config || warn "Could not save user config to $CONFIG_FILE"
       fi
       ;;
 
@@ -1059,6 +1086,8 @@ if [[ -z ${OUTDIR} ]]; then
 fi
 
 # Conda enviroment prefix
+
+[[ -f "$CONFIG_FILE" ]] && msg "Loaded saved conda prefix from $CONFIG_FILE"
 
 check_conda_prefix() {
   if [ -z "$CONDAENVS" ]; then

@@ -1,0 +1,161 @@
+Bootstrap: docker
+From: condaforge/miniforge3:24.11.3-0
+
+%labels
+    Author Mostafa Abdel-Glil
+    Application nanobacta
+    Description nanobacta container with in-image conda envs and no runtime copy
+
+%files
+    bin /opt/nanobacta/bin
+    workflow /opt/nanobacta/workflow
+    LICENSE /opt/nanobacta/LICENSE
+
+%post
+    set -eux
+
+    export DEBIAN_FRONTEND=noninteractive
+
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        coreutils \
+        file \
+        findutils \
+        grep \
+        ncurses-bin \
+        procps \
+        sed \
+        util-linux \
+        vim-common
+    rm -rf /var/lib/apt/lists/*
+
+    conda config --system --set channel_priority flexible
+    conda install -y -n base -c conda-forge mamba
+
+    mamba install -y -n base -c conda-forge -c bioconda \
+        python=3.11 \
+        snakemake=8.25.3 \
+        snakemake-wrapper-utils \
+        "seqkit>=2.3.0" \
+        "csvtk>=0.27.0"
+
+    chmod +x /opt/nanobacta/bin/nanobacta /opt/nanobacta/bin/csvtk /opt/nanobacta/bin/seqkit
+
+    python - <<'PY'
+from pathlib import Path
+
+p = Path('/opt/nanobacta/bin/nanobacta')
+lines = p.read_text().splitlines()
+out = []
+inserted = False
+
+for line in lines:
+    out.append(line)
+    if line.strip() == 'check_conda_prefix() {':
+        out.extend([
+            '  if [[ "$CONDAENVS" == "/opt/nanobacta_envs" && -d "$CONDAENVS" ]]; then',
+            '    CONDAENVS="$(resolve_path "$CONDAENVS")"',
+            '    return 0',
+            '  fi',
+            '',
+        ])
+        inserted = True
+
+if not inserted:
+    raise SystemExit('Could not find check_conda_prefix() to patch')
+
+p.write_text("\n".join(out) + "\n")
+PY
+
+    mkdir -p /opt/nanobacta_envs
+    mkdir -p /opt/prewarm
+
+    python - <<'PY'
+from pathlib import Path
+import gzip
+
+base = Path('/opt/prewarm')
+base.mkdir(parents=True, exist_ok=True)
+
+records = {
+    'nanopore.fastq.gz': '@ont_read\nACGTACGTACGT\n+\nFFFFFFFFFFFF\n',
+    'illumina_1.fastq.gz': '@illumina_r1\nACGTACGTACGT\n+\nFFFFFFFFFFFF\n',
+    'illumina_2.fastq.gz': '@illumina_r2\nTGCATGCATGCA\n+\nFFFFFFFFFFFF\n',
+}
+
+for name, content in records.items():
+    with gzip.open(base / name, 'wt') as fh:
+        fh.write(content)
+PY
+
+    /opt/nanobacta/bin/nanobacta \
+        -l /opt/prewarm/nanopore.fastq.gz \
+        -1 /opt/prewarm/illumina_1.fastq.gz \
+        -2 /opt/prewarm/illumina_2.fastq.gz \
+        -o /opt/prewarm/hybrid_result \
+        --conda-prefix /opt/nanobacta_envs \
+        --assemble_plasmids true \
+        --subsample_w_rasusa true \
+        --use_racon true \
+        --use_qualimap true \
+        -X
+
+    snakemake \
+        -s /opt/nanobacta/workflow/Snakefile \
+        -c 6 \
+        --use-conda \
+        --configfile /opt/prewarm/hybrid_result/config.yaml \
+        --directory /opt/prewarm/hybrid_result \
+        --conda-prefix /opt/nanobacta_envs \
+        --conda-create-envs-only \
+        --rerun-triggers mtime
+
+    /opt/nanobacta/bin/nanobacta \
+        -l /opt/prewarm/nanopore.fastq.gz \
+        -o /opt/prewarm/long_result \
+        --conda-prefix /opt/nanobacta_envs \
+        --assemble_plasmids false \
+        --subsample_w_rasusa true \
+        --use_racon true \
+        --use_qualimap true \
+        -X
+
+    snakemake \
+        -s /opt/nanobacta/workflow/Snakefile \
+        -c 6 \
+        --use-conda \
+        --configfile /opt/prewarm/long_result/config.yaml \
+        --directory /opt/prewarm/long_result \
+        --conda-prefix /opt/nanobacta_envs \
+        --conda-create-envs-only \
+        --rerun-triggers mtime
+
+    cat > /usr/local/bin/nanobacta <<'SH'
+#!/bin/sh
+set -eu
+
+export HOME="${TMPDIR:-/tmp}/nanobacta-home"
+export XDG_CONFIG_HOME="${TMPDIR:-/tmp}/nanobacta-xdg"
+mkdir -p "$HOME" "$XDG_CONFIG_HOME"
+
+exec /opt/nanobacta/bin/nanobacta --conda-prefix /opt/nanobacta_envs "$@"
+SH
+    chmod +x /usr/local/bin/nanobacta
+
+    mamba clean -afy
+    rm -rf /opt/prewarm
+
+%environment
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+    export PATH=/opt/conda/bin:/usr/local/bin:/opt/nanobacta/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+
+%runscript
+    exec /usr/local/bin/nanobacta "$@"
+
+%test
+    export PATH=/opt/conda/bin:/usr/local/bin:/opt/nanobacta/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+    /opt/nanobacta/bin/nanobacta --check_dep
+    nanobacta -h | grep -q '/opt/nanobacta_envs'

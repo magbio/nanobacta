@@ -4,3 +4,4 @@ channels:
 dependencies:
   - dnaapler == 1.0.1
   - biopython >=1.76
+  - mmseqs2>=13.45111

@@ -18,8 +18,6 @@ Nanobacta was used to evaluate the **intra-laboratory reproducibility of nanopor
 
 ## Citation<!-- omit from toc -->
 
-If you use Nanobacta, please cite:
-
 > Abdel-Glil, Mostafa Y., Christian Brandt, Mathias W. Pletz, Heinrich Neubauer and Lisa Sprague (2025).  
 > **High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in its accuracy.**  
 > *Microbial Genomics*. DOI: [10.1099/mgen.0.001372](https://doi.org/10.1099/mgen.0.001372)
@@ -48,7 +46,7 @@ Please also cite the tools that the workflow runs, see [References](#references)
 
 ![Nanobacta workflow](misc/wf.png)
 
-### Steps
+### Steps<!-- omit from toc -->
 
 1. **Read preparation.** NanoQ reports statistics of the raw reads. Filtlong removes short and low-quality reads and keeps the best reads up to 100× the genome size. Porechop_ABI then trims the adapters. Rasusa can randomly subsample the reads before Filtlong (off by default).
 2. **Assembly.** Flye assembles the long reads with its default settings for high-quality Nanopore reads (`--nano-hq`).
@@ -58,7 +56,7 @@ Please also cite the tools that the workflow runs, see [References](#references)
 6. **Assembly filter.** Contigs that consist of the ONT control strand (DCS) to at least half of their length are removed (`--clean_assemblies`, on by default). Contigs with a mean read coverage below `--min_cov` (default 5) or shorter than `--min_len` (default 0) are always removed, also with `--clean_assemblies false`.
 7. **Plasmids** (off by default). Plassembler assembles plasmids separately, because long-read assemblers can miss small ones. It uses the raw Nanopore reads, randomly subsampled to about 100×. Filtlong prefers long reads and could remove the reads of small plasmids.
 
-### Genome size and read depth
+### Genome size and read depth<!-- omit from toc -->
 
 Nanobacta needs the genome size to select reads up to 100× depth. The size of each sample is taken from the first of these sources that gives one:
 
@@ -68,7 +66,7 @@ Nanobacta needs the genome size to select reads up to 100× depth. The size of e
 
 The size that was used is saved in `2_results_per_sample/<sample>/1_quality_ont_reads/genome_size.txt`. Samples with less than 100× depth keep all reads that pass the quality filters.
 
-### Rules
+### Rules<!-- omit from toc -->
 
 The Snakemake rules of a hybrid sample with plasmid assembly and Qualimap, drawn with [Snakevision](https://github.com/OpenOmics/snakevision):
 
@@ -76,7 +74,7 @@ The Snakemake rules of a hybrid sample with plasmid assembly and Qualimap, drawn
 
 ## Installation
 
-### Recommended: Apptainer / Singularity image
+### Recommended: Apptainer / Singularity image<!-- omit from toc -->
 
 The image contains Nanobacta, all tools and the default Medaka model. Nothing is installed when it runs. It is large (about 2.5 GB) for this reason.
 
@@ -114,7 +112,7 @@ EOSHELL
 source ~/.bashrc
 ```
 
-### Pixi
+### Pixi<!-- omit from toc -->
 
 [Pixi](https://pixi.sh) installs the versions that are recorded in [pixi.lock](pixi.lock), on x86-64 Linux. Conda is included.
 
@@ -138,7 +136,7 @@ pixi run --manifest-path /path/to/nanobacta nanobacta -l nanopore.fastq.gz -o re
 
 `pixi shell --manifest-path /path/to/nanobacta` opens a shell in which `nanobacta` works directly.
 
-### Conda
+### Conda<!-- omit from toc -->
 
 This needs Conda, for example from [Miniforge](https://conda-forge.org/download/), on x86-64 Linux.
 
@@ -296,7 +294,7 @@ results/
 
 The first three tables are also saved as Excel files (`.xlsx`).
 
-### Assembly statistics: `assemblies_stats.tsv`
+### Assembly statistics: `assemblies_stats.tsv`<!-- omit from toc -->
 
 | Column | Meaning |
 |---|---|
@@ -309,7 +307,7 @@ The first three tables are also saved as Excel files (`.xlsx`).
 | `GC(%)` | GC content |
 | `mean_coverage` | Mean read depth over all contigs before the assembly filter |
 
-### Contigs: `coverage_per_contig.tsv`
+### Contigs: `coverage_per_contig.tsv`<!-- omit from toc -->
 
 | Column | Meaning |
 |---|---|
@@ -320,16 +318,16 @@ The first three tables are also saved as Excel files (`.xlsx`).
 
 The read depth in both tables comes from the Nanopore reads that were used for the assembly. It is therefore usually close to 100× or lower, even if the sample was sequenced more deeply.
 
-### Nanopore reads: `ont_reads_stats.tsv`
+### Nanopore reads: `ont_reads_stats.tsv`<!-- omit from toc -->
 
 Number of reads and bases, read N50, longest and shortest read, and mean and median of read length and quality. The values describe the raw reads, before filtering.
 
-### Optional results
+### Optional results<!-- omit from toc -->
 
 - **Plasmids** (`--assemble_plasmids true`): the plasmids from Plassembler are separate files and are not added to the final assembly. The final assembly can contain the same plasmids, if Flye also assembled them. Samples without plasmids have an empty FASTA file and no row in `plasmid_summary.tsv`. If no sample has plasmids, the table is empty.
 - **Qualimap** (`--use_qualimap true`): the report of each sample is in `2_results_per_sample/<sample>/4_quality_ont_assembly/qualimap/`. The comparison `coverage_qualimap.pdf` needs at least two samples.
 
-### Files of each step: `2_results_per_sample/<sample>/`
+### Files of each step: `2_results_per_sample/<sample>/`<!-- omit from toc -->
 
 The folders are listed in the order of the steps, which differs from their numbers:
 
@@ -367,11 +365,11 @@ Without `--plassembler_db`, the Plassembler database is downloaded for each run.
 
 ## Selected options
 
-### `--skip-check-sheet`
+### `--skip-check-sheet`<!-- omit from toc -->
 
 Does not open the read files before the run. This can save time on slow network storage, if the same sheet was already checked. The columns, sample names, data types and genome sizes are always checked.
 
-### `--conda-prefix PATH`
+### `--conda-prefix PATH`<!-- omit from toc -->
 
 The folder in which Snakemake installs the tools. The default is `condaenvs/` in the Nanobacta folder.
 
@@ -387,7 +385,7 @@ Example:
 nanobacta -l reads.fastq.gz -o results --conda-prefix /scratch/$USER/nanobacta_envs
 ```
 
-### `--snakemake-args "..."`
+### `--snakemake-args "..."`<!-- omit from toc -->
 
 Arguments for Snakemake, in quotes. They **replace** the default arguments `-k --ri --rerun-triggers mtime -p`, so repeat those that you want to keep:
 
@@ -407,7 +405,7 @@ nanobacta -i sample_sheet.csv -o results \
 nanobacta -i sample_sheet.csv -o results --snakemake-args "--profile myprofile"
 ```
 
-### `-X`
+### `-X`<!-- omit from toc -->
 
 Writes the configuration and shows the planned steps without starting the analysis. Nanobacta then prints the Snakemake command that starts it. Without `-X`, the analysis starts directly.
 

@@ -40,7 +40,7 @@ Selects the reads by genome size, accepts simpler sample sheets and uncompressed
 - `--clean_assemblies` only controls the DCS filter. `--min_cov` and `--min_len` always apply. Before, `--clean_assemblies false` switched them off as well. Use `--clean_assemblies false --min_cov 0` to keep all contigs.
 - **Tool versions:** Flye 2.9.7, Medaka 2.3.0 (CPU version), Filtlong 0.3.1, Rasusa 5.1.1, Dnaapler 1.4.0, fastp 1.4.0, Polypolish 0.7.1, Pypolca 0.5.0, Plassembler 1.9.0, minimap2 2.31, samtools 1.25, BamToCov 2.11.0, Qualimap 2.3, bwa 0.7.19, SeqKit 2.14.0, csvtk 0.39.0, Porechop_ABI 0.5.1 and nanoq 0.10.0.
 - **Rasusa arguments:** `-O g` is no longer valid in `--rasusa_args`. The genome size `-g` is added automatically, and a fixed seed makes the selection repeatable.
-- **New address:** the repository moved from GitLab to https://github.com/magbio/nanobacta, and the image to `ghcr.io/magbio/nanobacta`.
+- **New address:** the repository moved from GitLab to https://github.com/magbio/nanobacta.
 - **Installation:** `environment.yaml` installs Snakemake and csvtk. The copies of csvtk and SeqKit in `bin/` were removed. An existing Conda installation of Nanobacta needs csvtk for sample sheets in Excel format: `conda install -c conda-forge -c bioconda csvtk`.
 - Snakemake 7.32.4 or newer is required. Snakemake 9 is supported.
 - Plassembler uses the short reads after trimming with fastp, because its own read QC is switched off.

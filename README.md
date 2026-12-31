@@ -74,90 +74,52 @@ The Snakemake rules of a hybrid sample with plasmid assembly and Qualimap, drawn
 
 ## Installation
 
-### Recommended: Apptainer / Singularity image<!-- omit from toc -->
+<details>
+<summary>📦 Install with Pixi</summary>
 
-The image contains Nanobacta, all tools and the default Medaka model. Nothing is installed when it runs. It is large (about 2.5 GB) for this reason.
-
-```bash
-IMAGE_DIR="/path/to/container_images"
-mkdir -p "$IMAGE_DIR"
-
-apptainer pull --dir "$IMAGE_DIR" \
-  oras://ghcr.io/magbio/nanobacta:v0.4.0
-
-NANOBACTA_IMAGE="$IMAGE_DIR/nanobacta_v0.4.0.sif"
-
-# Check the installation
-apptainer run "$NANOBACTA_IMAGE" --check_dep
-apptainer run "$NANOBACTA_IMAGE" --help
-```
-
-Apptainer usually shows only your home folder, the current folder and `/tmp` to the programs in the image. Add the folders of your reads and results with `--bind`:
-
-```bash
-apptainer run --bind /data "$NANOBACTA_IMAGE" -l /data/reads/sample.fastq.gz -o /data/results/sample
-```
-
-To call `nanobacta` directly from your shell:
-
-```bash
-cat >> ~/.bashrc <<'EOSHELL'
-export NANOBACTA_IMAGE="/full/path/to/nanobacta_v0.4.0.sif"
-
-nanobacta() {
-  apptainer run "$NANOBACTA_IMAGE" "$@"
-}
-EOSHELL
-
-source ~/.bashrc
-```
-
-### Pixi<!-- omit from toc -->
-
-[Pixi](https://pixi.sh) installs the versions that are recorded in [pixi.lock](pixi.lock), on x86-64 Linux. Conda is included.
+On x86-64 Linux or WSL, install Nanobacta and its launcher environment with [Pixi](https://pixi.prefix.dev/latest/installation/). Conda is included.
 
 ```bash
 git clone https://github.com/magbio/nanobacta.git
 cd nanobacta
 pixi install --locked
-
-# Check the installation
-pixi run nanobacta --check_dep
-
-# Run Nanobacta from the repository
-pixi run nanobacta -l /path/to/nanopore.fastq.gz -o /path/to/results
+pixi shell            # enter the environment; `nanobacta` is now on PATH
+nanobacta --check_dep
+nanobacta --help
 ```
 
-From any other folder, give the path of the repository. Relative paths then start from your current folder:
+`exit` leaves the environment again. Without entering the shell, prefix each command with `pixi run`:
 
 ```bash
-pixi run --manifest-path /path/to/nanobacta nanobacta -l nanopore.fastq.gz -o results
+pixi run nanobacta --help
+pixi run test                                     # run the unit tests
+pixi run --manifest-path /path/to/nanobacta/pixi.toml nanobacta --help
 ```
 
-`pixi shell --manifest-path /path/to/nanobacta` opens a shell in which `nanobacta` works directly.
+The last command works from any folder. Relative paths of your reads and results then start from your current folder.
 
-### Conda<!-- omit from toc -->
+</details>
 
-This needs Conda, for example from [Miniforge](https://conda-forge.org/download/), on x86-64 Linux.
+<details>
+<summary>🐍 Install with Conda</summary>
+
+On x86-64 Linux or WSL, with Conda, for example from [Miniforge](https://conda-forge.org/download/):
 
 ```bash
 git clone https://github.com/magbio/nanobacta.git
 cd nanobacta
-
-# Create and activate the environment
 conda env create -f environment.yaml
 conda activate nanobacta
-
-# Optional: link the command into the environment
 ln -s "$PWD/bin/nanobacta" "$CONDA_PREFIX/bin/nanobacta"
-
-# Check the installation
 nanobacta --check_dep
+nanobacta --help
 ```
 
-**Updating from 0.3.0:** csvtk is no longer part of the repository. It is only needed for sample sheets in Excel format: `conda install -c conda-forge -c bioconda csvtk`. The [changelog](CHANGELOG.md) lists all changes, including those that affect the results.
+</details>
 
-**First run with Pixi or Conda:** Snakemake installs the assembly tools from the files in [workflow/envs](workflow/envs), and the default Medaka model is downloaded. This can take several minutes and needs internet access.
+At the first run, Snakemake installs the assembly tools from the files in [workflow/envs](workflow/envs), and the default Medaka model is downloaded. This can take several minutes and needs internet access. See [`--conda-prefix`](#--conda-prefix-path) to choose the folder of the tools.
+
+If you update from 0.3.0, read the [changelog](CHANGELOG.md) first. It lists all changes, including those that affect the results.
 
 Both installations use Snakemake 9.27.2. Nanobacta was also tested with Snakemake 8.25.3 and 7.32.4. Snakemake 7 needs `mamba`, or `--conda-frontend conda` in `--snakemake-args`.
 
@@ -376,8 +338,6 @@ The folder in which Snakemake installs the tools. The default is `condaenvs/` in
 - The tools are installed once and reused by all runs that use the same folder.
 - On shared systems, choose a folder with enough space.
 - Nanobacta remembers the folder in `~/.config/nanobacta/config` and uses it for the next runs.
-
-This option is not needed with the Apptainer image, which contains the tools in `/opt/nanobacta_envs`.
 
 Example:
 

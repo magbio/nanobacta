@@ -1,0 +1,11 @@
+# Environment for the nanobacta command. The assembly tools are installed by Snakemake at the first
+# run, from the files in workflow/envs/.
+name: nanobacta
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python =3.14
+  - snakemake-minimal =9.27.2
+  - csvtk =0.39.0

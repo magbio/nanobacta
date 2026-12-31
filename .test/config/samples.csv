@@ -1,0 +1,2 @@
+sample,data_type,nanopore,illumina_read1,illumina_read2
+test_01,hybrid,reads/test_01.fastq.gz,reads/test_01_R1.fastq.gz,reads/test_01_R2.fastq.gz

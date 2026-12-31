@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          environment-file: environment.yaml
+          activate-environment: nanobacta
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Hybrid assembly of the small test case
+        run: snakemake --cores 4 --use-conda --conda-prefix "$PWD/condaenvs" --directory .test
+      - name: Check the test assembly
+        run: grep -P '^test_01\t1\t60000\t' .test/results/3_results_all_samples/assemblies_stats.tsv

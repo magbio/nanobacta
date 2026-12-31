@@ -1,9 +1,9 @@
 channels:
   - conda-forge
   - bioconda
-  - nanoporetech
+  - nodefaults
 dependencies:
-  - libdeflate == 1.20
-  # - htslib == 1.21
-  # - pysam == 0.19.1 
-  - medaka  == 2.0.1 #1.11.3 #1.11.1
+  - medaka =2.3.0
+  - minimap2 =2.31
+  - pytorch =2.9.1=cpu*
+  - samtools

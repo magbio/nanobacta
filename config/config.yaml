@@ -1,0 +1,51 @@
+# Settings of Nanobacta, with the default values. See config/README.md for details.
+# Use a copy of this file with: nanobacta --config-file config.yaml
+# Settings that you do not change can be left out.
+
+working_dir: results
+samples: config/samples.csv
+
+# Modules
+READ_QUALITY: true
+LONG_READ_POLISH: true
+SHORT_READ_POLISH: true
+assemble_plasmids: false
+ROTATION: true
+
+# Read QC, used if READ_QUALITY is true
+genome_size: null
+use_porechop: true
+use_rasusa: false
+use_filtlong: true
+porechop_args: ""
+rasusa_args: "-c 100 -s 1"
+filtlong_args: "--min_mean_q 10 --min_length 1000 -p 95"
+
+# Assembly
+flye_args: ""
+
+# Long-read polishing, used if LONG_READ_POLISH is true
+medaka_model: r1041_e82_400bps_bacterial_methylation
+
+# Short-read polishing, used if SHORT_READ_POLISH is true and the samples are hybrid
+use_polypolish: true
+polypolish_iteration: 1
+pypolca_args: ""
+
+# Assembly filter: clean_assemblies removes the control strand (DCS). The two cutoffs always apply
+clean_assemblies: true
+coverage_cutoff: 5
+length_cutoff: 0
+
+# Assembly QC
+use_qualimap: false
+qualimap_args: "--java-mem-size=5G"
+
+# Plasmid assembly, used if assemble_plasmids is true
+plassembler_db: null
+plassembler_args: ""
+
+# Options of the nanobacta command. Ignored if you run Snakemake directly
+threads: null
+conda_prefix: null
+snakemake_args: null

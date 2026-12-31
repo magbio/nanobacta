@@ -1,15 +1,24 @@
-.snakemake
-condaenvs
+# Snakemake and Conda
+.snakemake/
+condaenvs/
+.pixi/
 
-others
-test
+# Results
+Nanobacta_results_*/
+results/
+.test/results/
+*_nanobacta.log
+
+# Python
+__pycache__/
+
+# Local files
+others/
+test/
 command
 extra
-
 ms_analysis.html
 ms_analysis.md
 README.html
 README.pdf
-
-
-
+config/*.local.*

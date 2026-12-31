@@ -4,7 +4,6 @@
 # date: April, 2, 2022
 # Author: Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
 
-VERSION='0.3.0 - 21-03-2026'
 URL="https://gitlab.com/FLI_Bioinfo/nanobacta"
 AUTHOR="Mostafa Abdel-Glil"
 EMAIL="mostafa.abdelglil@fli.de"
@@ -22,7 +21,6 @@ SKIP_CHECK_SHEET=false
 
 OUTDIR=""
 DIR_INPUTSAMPLES=""
-args=()
 
 # Check if current directory is accessible
 if ! pwd >/dev/null 2>&1; then
@@ -41,10 +39,10 @@ while [[ -h "$SCRIPT_SOURCE" ]]; do
   [[ "$SCRIPT_SOURCE" != /* ]] && SCRIPT_SOURCE="${SCRIPT_DIR}/${SCRIPT_SOURCE}"
 done
 BINDIR="$(cd -P -- "$(dirname -- "$SCRIPT_SOURCE")" && pwd)"
-RULESDIR="$BINDIR/../workflow"
+ROOTDIR="$(cd -P -- "$BINDIR/.." && pwd)"
+RULESDIR="$ROOTDIR/workflow"
 PROGNAME="$(basename "$0")"
-
-export PATH="$BINDIR:$PATH"
+VERSION="$(<"$ROOTDIR/VERSION")"
 
 # stderr/stdout log file
 TIME="$(date '+%F_%H%M')"
@@ -62,27 +60,17 @@ setup_colors() {
     RED=$'\033[0;31m'
     GREEN=$'\033[0;32m'
     ORANGE=$'\033[1;33m'
-    BLUE=$'\033[0;34m'
-    PURPLE=$'\033[0;35m'
     PURPLE_BOLD=$'\033[1;35m'
-    CYAN=$'\033[0;36m'
     YELLOW=$'\033[0;33m'
     BOLD=$'\033[1m'
-    GREY=$'\033[1;30m'
-    ITALICS=$'\033[3m'
   else
     NOFORMAT=''
     RED=''
     GREEN=''
     ORANGE=''
-    BLUE=''
-    PURPLE=''
     PURPLE_BOLD=''
-    CYAN=''
     YELLOW=''
     BOLD=''
-    GREY=''
-    ITALICS=''
   fi
 }
 
@@ -148,10 +136,6 @@ is_integer() {
   [[ "${1:-}" =~ ^[0-9]+$ ]]
 }
 
-# is_number() {
-#   [[ "${1:-}" =~ ^[0-9]+([.][0-9]+)?$ ]]
-# }
-
 parse_bool() {
   local value="${1-}"
   local flag="${2:-this option}"
@@ -165,6 +149,12 @@ parse_bool() {
     false) REPLY="False" ;;
     *) die "Invalid value '$value' for $flag. Allowed values: true|false" ;;
   esac
+}
+
+# Writes a value as a quoted YAML string, so that arguments may contain any character.
+yaml_quote() {
+  local value="${1-}" quote="'"
+  printf "'%s'" "${value//$quote/$quote$quote}"
 }
 
 remove_trailing_slash() {
@@ -200,37 +190,15 @@ resolve_path() {
   echo "$dir/$(basename "$target")"
 }
 
-check_files() {
-  local file
-  for file in "$@"; do
-    if [[ ! -f "$file" ]]; then
-      die "File '$file' does not exist." 1
-    fi
-  done
-  return 0
-}
-
-check_full_path() {
-  local path="$1"
-  if [[ "$path" != /* ]]; then
-    die "Path $path is not absolute. Please provide full path"
+# Converts sizes such as 5m, 4.8Mb or 5000000 to a number of bases.
+parse_genome_size() {
+  if [[ ! "${1,,}" =~ ^([0-9]+(\.[0-9]+)?)([kmg]?)(b|bp)?$ ]]; then
+    die "Invalid value '$1' for --genome_size. Examples: 5m, 4.8m or 5000000"
   fi
-}
-
-validate_name() {
-  local name="$1"
-
-  # Allowed:
-  # - alphanumeric
-  # - optional separators: -, _, .
-  # - separator cannot be at the start/end
-  # - no consecutive separators
-  if [[ ! "$name" =~ ^[a-zA-Z0-9]+([-._][a-zA-Z0-9]+)*$ ]]; then
-    die "Invalid sample name '$name'. Allowed are alphanumeric characters with optional '-', '_' or '.' separators."
-  fi
-
-  if [[ "$name" =~ ^[0-9]+$ ]]; then
-    die "Sample name cannot be entirely numeric: $name"
+  REPLY="$(LC_ALL=C awk -v number="${BASH_REMATCH[1]}" -v unit="${BASH_REMATCH[3]}" '
+    BEGIN { factor[""] = 1; factor["k"] = 1e3; factor["m"] = 1e6; factor["g"] = 1e9; printf "%.0f", number * factor[unit] }')"
+  if (( REPLY < 10000 )); then
+    die "The value '$1' for --genome_size is only $REPLY bases. For 5 million bases, write 5m or 5000000"
   fi
 }
 
@@ -247,11 +215,9 @@ cleanup() {
   if [[ -n "${OUTDIR:-}" && -d "${OUTDIR:-}" ]]; then
     rm -f \
       "$OUTDIR/tmp_create_output_directory.success" \
-      "$OUTDIR/tmp_format_samples_table.success" \
       "$OUTDIR/tmp_create_config.success" \
       "$OUTDIR/tmp_processes_snakefile.success" \
       "$OUTDIR/tmp_create_snakefile.success" \
-      "$OUTDIR/tmp_parse_samples_table.success" \
       "$OUTDIR/snakemake.typescript" 2>/dev/null || true
   fi
 
@@ -281,19 +247,11 @@ setup_colors
 # ------------------------------------------------------------
 CITATION="$AUTHOR ($YEAR) $PROGNAME version $VERSION - available at: $URL"
 WELCOMEMSG="You use $PROGNAME version $VERSION"
-TIME_FULL="$(date '+%F %T %Z')"
-DELIMITER=","
-
-SAMPLETABLEFORMAT=$'sample,data_type,nanopore,illumina_read1,illumina_read2\nID,hybrid,/path/to/nanopore_reads.fastq.gz,/path/to/read1.fastq.gz,/path/to/read2.fastq.gz\nID,nanopore,/path/to/nanopore_reads.fastq.gz,,'
 
 OUTDIR_DEFAULT="Nanobacta_results_$(date '+%d%b%Y_%H%M%S')"
 SAMPLETABLE=""
 SAMPLETABLE_INPUT=""
-SAMPLETABLE_FORMAT_OPTIONS="{excel,csv,tsv}"
-SAMPLETABLE_FORMAT_DEFAULT="tsv"
-TABLE_FORMAT="$SAMPLETABLE_FORMAT_DEFAULT"
-
-N_SAMPLES=0
+CONFIG_SAMPLES=""
 
 # DATA
 LONG_READS=""
@@ -310,32 +268,27 @@ ROTATION="True"
 USE_PORECHOP="True"
 USE_FILTLONG="True"
 USE_RASUSA="False"
-PORECHOP_ARGS="''"
-RASUSA_ARGS="'-c 100 -g 5MB -O g'"
-FILTLONG_ARGS="'--min_mean_q 10 -t 400000000 --min_length 1000 -p 95'"
-FLYE_ARGS="'-i 3'"
-USE_RACON="False"
-RACON_ITERATION="2"
-USE_MEDAKA="True"
+PORECHOP_ARGS=""
+GENOME_SIZE=""
+RASUSA_ARGS="-c 100 -s 1"
+FILTLONG_ARGS="--min_mean_q 10 --min_length 1000 -p 95"
+FLYE_ARGS=""
 MEDAKA_MODEL="r1041_e82_400bps_bacterial_methylation"
 USE_POLYPOLISH="True"
 POLYPOLISH_ITERATION="1"
-PYPOLCA_ARGS="''"
+PYPOLCA_ARGS=""
 CLEAN_ASSEMBLIES="True"
 COVERAGE_CUTOFF="5"
 LENGTH_CUTOFF="0"
 USE_QUALIMAP="False"
 QUALIMAP_ARGS="--java-mem-size=5G"
-PLASSEMBLER_STRATEGY="hybrid"
 PLASSEMBLER_DB=""
-PLASSEMBLER_ARGS="''"
+PLASSEMBLER_ARGS=""
 
 THREADS="$(nproc)"
 
-# Default extra/common arguments passed to Snakemake.
-# Users can replace them with:
-#   --snakemake-args "--rerun-triggers mtime --latency-wait 60"
-SNAKEMAKE_ARGS_DEFAULT="-k --ri --rerun-triggers mtime -p" # --sdm conda 
+# Default arguments passed to Snakemake. The value of --snakemake-args replaces them.
+SNAKEMAKE_ARGS_DEFAULT="-k --ri --rerun-triggers mtime -p"
 SNAKEMAKE_ARGS="$SNAKEMAKE_ARGS_DEFAULT"
 
 # ------------------------------------------------------------
@@ -344,12 +297,11 @@ SNAKEMAKE_ARGS="$SNAKEMAKE_ARGS_DEFAULT"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nanobacta"
 CONFIG_FILE="$CONFIG_DIR/config"
 
-HOST_DEFAULT_CONDAENVS="${BINDIR}/../condaenvs"
+HOST_DEFAULT_CONDAENVS="${ROOTDIR}/condaenvs"
 IMAGE_DEFAULT_CONDAENVS="${NANOBACTA_IMAGE_CONDA_PREFIX:-/opt/nanobacta_envs}"
 
 SAVED_CONDAENVS=""
 CLI_CONDA_PREFIX_SET=false
-USE_IMAGE_CONDA_PREFIX=false
 IN_IMAGE=false
 
 if [[ -n "${NANOBACTA_IN_IMAGE:-}" ]] \
@@ -389,13 +341,10 @@ select_conda_prefix() {
 
   if [[ "$IN_IMAGE" == true ]]; then
     CONDAENVS="$IMAGE_DEFAULT_CONDAENVS"
-    USE_IMAGE_CONDA_PREFIX=true
   elif [[ -n "${SAVED_CONDAENVS:-}" ]]; then
     CONDAENVS="$SAVED_CONDAENVS"
-    USE_IMAGE_CONDA_PREFIX=false
   else
     CONDAENVS="$HOST_DEFAULT_CONDAENVS"
-    USE_IMAGE_CONDA_PREFIX=false
   fi
 }
 
@@ -416,60 +365,65 @@ usage() {
   msg_ns "${BOLD}USAGE:${NOFORMAT}"
   msg_ns "   $PROGNAME -l <long_reads> -o <working_dir>                                    # One sample - nanopore only"
   msg_ns "   $PROGNAME -l <long_reads> -1 <illumina_r1> -2 <illumina_r2> -o <working_dir>  # One sample - nanopore + short reads"
-  msg_ns "   $PROGNAME -i <sample_table.xlsx> -f excel -o <working_dir>                    # Multiple samples"
+  msg_ns "   $PROGNAME -i <sample_table.xlsx> -o <working_dir>                             # Multiple samples"
+  msg_ns "   $PROGNAME --config-file <config.yaml>                                         # All settings from a file"
   msg_ns "------------------------------------------------------------------------------"
   msg_ns "${BOLD}INPUT:${NOFORMAT}"
   msg_ns "${PURPLE_BOLD}   SINGLE SAMPLE${NOFORMAT}"
-  msg_ns "   -l,  --long_reads XXX        Nanopore reads in fastq format - must be gz compressed"
-  msg_ns "   -1,  --illumina_r1 XXX       Forward Illumina reads - must be gz compressed"
-  msg_ns "   -2,  --illumina_r2 XXX       Reverse Illumina reads - must be gz compressed"
+  msg_ns "   -l,  --long_reads XXX        Nanopore reads in FASTQ format, compressed with gzip or not"
+  msg_ns "   -1,  --illumina_r1 XXX       Forward Illumina reads, compressed with gzip or not"
+  msg_ns "   -2,  --illumina_r2 XXX       Reverse Illumina reads, compressed with gzip or not"
   msg_ns "   -n,  --name XXX              Sample name. Default: $SAMPLE_NAME"
   msg_ns "${PURPLE_BOLD}   MULTIPLE SAMPLES${NOFORMAT}"
   msg_ns "   -i, --input_table XXX        FILE specifies samples, data types and paths to fastq files"
-  msg_ns "                                Pattern: sample,data_type,nanopore,illumina_read1,illumina_read2"
-  msg_ns "   -f, --table_format XXX       Format of sample table '-i'. Select between $SAMPLETABLE_FORMAT_OPTIONS"
-  msg_ns "   --skip-check-sheet           Skip validation of the sample sheet and FASTQ/compression checks"
+  msg_ns "                                Columns for nanopore samples: sample,data_type,nanopore"
+  msg_ns "                                Columns for hybrid samples  : sample,data_type,nanopore,illumina_read1,illumina_read2"
+  msg_ns "                                Optional column             : genome_size (estimated if empty)"
+  msg_ns "                                The format (Excel, CSV or TSV) is detected. '-f' of earlier versions is ignored"
+  msg_ns "   --skip-check-sheet           Do not open the FASTQ files to check them before the run"
+  msg_ns "${PURPLE_BOLD}   SETTINGS FILE${NOFORMAT}"
+  msg_ns "   --config-file XXX            YAML file with the samples and any other settings, see config/config.yaml"
+  msg_ns "                                Options on the command line replace the values of the file"
   msg_ns "${BOLD}OUTPUT:${NOFORMAT}"
   msg_ns "   -o, --output-directory XXX   Working directory (default: Nanobacta_results_[time stamp]/)"
   msg_ns "   -w, --overwrite              Overwrite existing directory. Useful to append results to previous runs"
   msg_ns "${BOLD}WORKFLOW:${NOFORMAT}"
   msg_ns "${PURPLE_BOLD}   MODULES${NOFORMAT}"
-  msg_ns "   --read_qc BOOL               [True|False] QC nanopore reads with filtlong, porechop and nanoq. (Default: $READ_QUALITY)"
-  msg_ns "   --long_read_polish BOOL      [True|False] Polish assemblies with long reads. (Default: $LONG_READ_POLISH)"
-  msg_ns "   --short_read_polish BOOL     [True|False] Polish assemblies with short reads. (Default: $SHORT_READ_POLISH)"
+  msg_ns "   --read_qc BOOL               [True|False] QC nanopore reads with nanoq, filtlong and porechop. (Default: $READ_QUALITY)"
+  msg_ns "   --long_read_polish BOOL      [True|False] Polish assemblies with long reads (Medaka). (Default: $LONG_READ_POLISH)"
+  msg_ns "   --short_read_polish BOOL     [True|False] Polish assemblies with short reads (Polypolish, Pypolca). (Default: $SHORT_READ_POLISH)"
   msg_ns "   --rotate_genome BOOL         [True|False] Use dnaapler to reorient circularized contigs. (Default: $ROTATION)"
   msg_ns "   --assemble_plasmids BOOL     [True|False] Assemble plasmids with Plassembler. (Default: $ASSEMBLE_PLASMIDS)"
   msg_ns "${BOLD}SETTINGS:${NOFORMAT}"
   msg_ns "${PURPLE_BOLD}   READ QC${NOFORMAT}"
-  msg_ns "   --use_porechop BOOL          [True|False] Use Porechop_abi for adapter trimming. (Default: $USE_PORECHOP)"
-  msg_ns "   --subsample_w_rasusa BOOL    [True|False] Use rasusa for read subsampling. (Default: $USE_RASUSA)"
-  msg_ns "   --use_filtlong BOOL          [True|False] Use Filtlong for read filtering. (Default: $USE_FILTLONG)"
+  msg_ns "   --genome_size N              Genome size of samples without a genome_size in the table, for example 5m. (Default: estimate it with LRGE)"
+  msg_ns "   --subsample_w_rasusa BOOL    [True|False] Use rasusa for random subsampling before Filtlong. (Default: $USE_RASUSA)"
+  msg_ns "   --use_filtlong BOOL          [True|False] Use Filtlong to keep the best reads, up to 100x the genome size. (Default: $USE_FILTLONG)"
+  msg_ns "   --use_porechop BOOL          [True|False] Use Porechop_abi for adapter trimming after Filtlong. (Default: $USE_PORECHOP)"
+  msg_ns "   --rasusa_args XXX            Rasusa arguments, also used to select the reads for Plassembler. (Default: $RASUSA_ARGS)"
+  msg_ns "   --filtlong_args XXX          Filtlong arguments. Add '-t N' to keep N bases instead of 100x. (Default: $FILTLONG_ARGS)"
   msg_ns "   --porechop_args XXX          Arguments to be passed to porechop_abi. (Default: ${PORECHOP_ARGS:-<empty>})"
-  msg_ns "   --rasusa_args XXX            Rasusa arguments. (Default: $RASUSA_ARGS)"
-  msg_ns "   --filtlong_args XXX          Filtlong arguments. (Default: $FILTLONG_ARGS)"
   msg_ns "${PURPLE_BOLD}   ASSEMBLY${NOFORMAT}"
-  msg_ns "   --flye_args XXX              Arguments to be passed to Flye. (Default: $FLYE_ARGS)"
+  msg_ns "   --flye_args XXX              Arguments to be passed to Flye. (Default: ${FLYE_ARGS:-<empty>})"
   msg_ns "${PURPLE_BOLD}   POLISHING${NOFORMAT}"
-  msg_ns "   --use_racon BOOL             [True|False] Polish assemblies with racon. (Default: $USE_RACON)"
-  msg_ns "   --racon_iteration N          Number of polishing iterations with Racon. (Default: $RACON_ITERATION)"
   msg_ns "   --medaka_model XXX           Medaka model. Default: $MEDAKA_MODEL"
   msg_ns "   --use_polypolish BOOL        [True|False] Polish assemblies with Polypolish. (Default: $USE_POLYPOLISH)"
   msg_ns "   --polypolish_iteration N     Number of polishing iterations with Polypolish. (Default: $POLYPOLISH_ITERATION)"
   msg_ns "   --pypolca_args XXX           Arguments to be passed to Pypolca. (Default: ${PYPOLCA_ARGS:-<empty>})"
   msg_ns "${PURPLE_BOLD}   ASSEMBLY Filtering + QC${NOFORMAT}"
-  msg_ns "   --clean_assemblies BOOL      [True|False] Filter out DCS sequences. (Default: $CLEAN_ASSEMBLIES)"
-  msg_ns "   --min_cov N                  Coverage cutoff. Discard contigs below this value. (Default: $COVERAGE_CUTOFF)"
-  msg_ns "   --min_len N                  Length cutoff. Discard contigs below this value. (Default: $LENGTH_CUTOFF)"
+  msg_ns "   --clean_assemblies BOOL      [True|False] Remove contigs of the ONT control strand (DCS). (Default: $CLEAN_ASSEMBLIES)"
+  msg_ns "   --min_cov N                  Coverage cutoff. Discard contigs below this value, 0 keeps all. (Default: $COVERAGE_CUTOFF)"
+  msg_ns "   --min_len N                  Length cutoff. Discard contigs below this value, 0 keeps all. (Default: $LENGTH_CUTOFF)"
   msg_ns "   --use_qualimap BOOL          [True|False] QC assembly with qualimap. (Default: $USE_QUALIMAP)"
   msg_ns "   --qualimap_args XXX          Arguments to be passed to Qualimap. (Default: $QUALIMAP_ARGS)"
   msg_ns "${PURPLE_BOLD}   PLASMID ASSEMBLY${NOFORMAT}"
-  msg_ns "   --plassembler_db XXX         Plassembler database. (Default: $PLASSEMBLER_DB)"
+  msg_ns "   --plassembler_db XXX         Plassembler database. (Default: download for each run)"
   msg_ns "   --plassembler_args XXX       Arguments to be passed to Plassembler. (Default: ${PLASSEMBLER_ARGS:-<empty>})"
   msg_ns "${BOLD}EXECUTION:${NOFORMAT}"
   msg_ns "   -X, --do_not_run             Do not execute snakemake workflow after configuration"
   msg_ns "   -t, --threads N              Number of threads to use when executing the workflow (default: $THREADS)"
   msg_ns "   --conda-prefix XX            Directory to store conda envs (default: $CONDAENVS)"
-  msg_ns "   --snakemake-args XXX         Add Extra Snakemake arguments. Quote the values (Default: '$SNAKEMAKE_ARGS_DEFAULT')"
+  msg_ns "   --snakemake-args XXX         Snakemake arguments, in quotes. Replaces the default: '$SNAKEMAKE_ARGS_DEFAULT'"
   msg_ns "${BOLD}GENERAL:${NOFORMAT}"
   msg_ns "   -h, --help                   Show this help message and exit"
   msg_ns "   --check_dep                  Check if dependencies are installed and correctly configured, then exit"
@@ -499,184 +453,28 @@ check_version() {
   fi
 }
 
+# Quick check before each run. The Snakefile checks the version of Snakemake itself.
 check_dep() {
-  local deps=(script snakemake seqkit csvtk xxd)
-  local missing=()
-  local dep
+  local missing=() dep
 
-  for dep in "${deps[@]}"; do
+  for dep in snakemake conda python3; do
     command -v "$dep" >/dev/null 2>&1 || missing+=("$dep")
   done
 
   if ((${#missing[@]} > 0)); then
-    die "Some dependencies are missing: ${missing[*]}"
+    die "Some dependencies are missing: ${missing[*]}. See the installation in $ROOTDIR/README.md"
   fi
+}
 
-  local current_snakemake current_seqkit current_csvtk
-  current_snakemake="$(snakemake --version 2>&1)"
-  current_seqkit="$(seqkit version 2>&1 | sed 's/^seqkit v//')"
-  current_csvtk="$(csvtk version 2>&1 | sed 's/^csvtk v//')"
-
-  check_version snakemake "$current_snakemake" "7.15.1"
-  check_version seqkit "$current_seqkit" "2.3.0"
-  check_version csvtk "$current_csvtk" "0.27.0"
-
+check_dep_versions() {
+  check_version snakemake "$(snakemake --version 2>&1)" "7.32.4"
+  check_version python3 "$(python3 -c 'import platform; print(platform.python_version())')" "3.8"
+  if command -v csvtk >/dev/null 2>&1; then
+    check_version csvtk "$(csvtk version 2>&1 | sed 's/^csvtk v//')" "0.27.0"
+  else
+    warn "csvtk was not found. It is needed to read sample sheets in Excel format"
+  fi
   msg "$PROGNAME dependencies are ok"
-}
-
-# ------------------------------------------------------------
-# Input file checks
-# ------------------------------------------------------------
-verify_fastx_file_format() {
-  local file="$1"
-  local expected_format="$2"
-  local first_char
-  local detected_format
-
-  if [[ "$file" == *.gz ]]; then
-    first_char="$(seqkit head -n 1 "$file" 2>/dev/null | head -c 1)"
-  else
-    first_char="$(head -c 1 "$file" 2>/dev/null || true)"
-  fi
-
-  case "$first_char" in
-    ">") detected_format="Fasta" ;;
-    "@") detected_format="Fastq" ;;
-    *)   detected_format="Unknown" ;;
-  esac
-
-  if [[ "$detected_format" == "$expected_format" ]]; then
-    log "File format: $detected_format"
-  else
-    die "File seems corrupt or not in the correct format. Please check the sample table! Affected file: $file"
-  fi
-}
-
-check_compression_type() {
-  local filename="$1"
-  local expected_type="$2"
-
-  declare -A magic_dict=(
-    ["gz"]="1f8b08"
-    ["bz2"]="425a68"
-    ["zip"]="504b0304"
-  )
-
-  local max_len=0
-  local magic_bytes len
-  for magic_bytes in "${magic_dict[@]}"; do
-    len=${#magic_bytes}
-    (( len > max_len )) && max_len=$len
-  done
-
-  local file_start compression_type="plain" file_type
-  file_start="$(xxd -p -l "$max_len" "$filename" 2>/dev/null || true)"
-
-  for file_type in "${!magic_dict[@]}"; do
-    magic_bytes="${magic_dict[$file_type]}"
-    if [[ "${file_start:0:${#magic_bytes}}" == "$magic_bytes" ]]; then
-      compression_type="$file_type"
-    fi
-  done
-
-  if [[ "$compression_type" == "bz2" ]]; then
-    die "Cannot use bzip2 format - use gzip instead: $filename"
-  elif [[ "$compression_type" == "zip" ]]; then
-    die "Cannot use zip format - use gzip instead: $filename"
-  fi
-
-  if [[ "$compression_type" == "$expected_type" ]]; then
-    log "Compression type: $compression_type"
-  else
-    die "Please verify the compression of the file: $filename. Fastq files must be compressed in gz format"
-  fi
-}
-
-check_duplicate_sample_names() {
-  local samplefile="$1"
-  local duplicates
-
-  duplicates="$(
-    awk -F',' 'NR>1{count[$1]++} END{for (k in count) if (count[k] > 1) print k}' "$samplefile" | sort
-  )"
-
-  if [[ -n "$duplicates" ]]; then
-    die "The following samples are duplicated in the sample table:
-$duplicates
-
-Check if your samples are formatted correctly.
-Alternatively, please provide a sample table with the '-i' flag.
-
-Format:
-$SAMPLETABLEFORMAT"
-  fi
-}
-
-inspect_sample_table_metadata() {
-  local samplefile="$1"
-
-  N_SAMPLES="$(awk -F',' 'NR>1{c++} END{print c+0}' "$samplefile")"
-
-  local nanopore_count hybrid_count
-  nanopore_count="$(awk -F',' 'NR>1 && $2=="nanopore"{c++} END{print c+0}' "$samplefile")"
-  hybrid_count="$(awk -F',' 'NR>1 && $2=="hybrid"{c++} END{print c+0}' "$samplefile")"
-
-  if (( nanopore_count > 0 && hybrid_count == 0 )); then
-    PLASSEMBLER_STRATEGY="long"
-    SHORT_READ_POLISH="False"
-    warn "All samples are nanopore-only. PLASSEMBLER_STRATEGY is set to 'long', SHORT_READ_POLISH is set to 'False'"
-  fi
-}
-
-validate_sample_table_mode() {
-  local samplefile="$1"
-
-  local nanopore_count hybrid_count
-  nanopore_count="$(awk -F',' 'NR>1 && $2=="nanopore"{c++} END{print c+0}' "$samplefile")"
-  hybrid_count="$(awk -F',' 'NR>1 && $2=="hybrid"{c++} END{print c+0}' "$samplefile")"
-
-  if (( nanopore_count > 0 && hybrid_count > 0 )); then
-    die "Mixed sample types detected in '$samplefile'. Please provide a sample sheet containing only one data_type: either all 'nanopore' or all 'hybrid'."
-  fi
-}
-
-validate_sample_table_rows() {
-  local samplefile="$1"
-
-  local total_rows valid_rows
-  total_rows="$(awk -F',' 'NR>1{c++} END{print c+0}' "$samplefile")"
-  valid_rows="$(awk -F',' 'NR>1 && ($2=="nanopore" || $2=="hybrid"){c++} END{print c+0}' "$samplefile")"
-
-  if [[ "$total_rows" -ne "$valid_rows" ]]; then
-    die "Invalid data_type values found in '$samplefile'. Allowed values are only 'nanopore' or 'hybrid'."
-  fi
-}
-
-convert_sample_table() {
-  local input="$1"
-  local format="$2"
-  local tmp="$3"
-  local out="$4"
-
-  case "$format" in
-    excel)
-      csvtk xlsx2csv "$input" -T -n Sample_sheet -o "$tmp"
-      ;;
-    csv)
-      csvtk csv2tab --ignore-empty-row "$input" -o "$tmp"
-      ;;
-    tsv)
-      csvtk csv2tab --ignore-empty-row -t "$input" -o "$tmp"
-      ;;
-    *)
-      die "Unsupported table format: $format"
-      ;;
-  esac
-
-  csvtk cut --ignore-empty-row -t -f sample,data_type,nanopore,illumina_read1,illumina_read2 "$tmp" \
-    | csvtk filter2 -t -f '$sample != ""' \
-    | csvtk replace -t -f sample -p ' ' -r '_' \
-    | csvtk tab2csv -o "$out"
 }
 
 # ------------------------------------------------------------
@@ -714,6 +512,8 @@ is_known_option() {
     -2|--illumina_r2|\
     -n|--name|\
     -i|--input_table|\
+    --config-file|\
+    --configfile|\
     -f|--table_format|\
     -o|--output-directory|\
     -w|--overwrite|\
@@ -728,6 +528,7 @@ is_known_option() {
     --short_read_polish|\
     --rotate_genome|\
     --assemble_plasmids|\
+    --genome_size|\
     --use_porechop|\
     --subsample_w_rasusa|\
     --use_filtlong|\
@@ -735,8 +536,6 @@ is_known_option() {
     --rasusa_args|\
     --filtlong_args|\
     --flye_args|\
-    --use_racon|\
-    --racon_iteration|\
     --medaka_model|\
     --use_polypolish|\
     --polypolish_iteration|\
@@ -764,11 +563,44 @@ is_known_option() {
 # ------------------------------------------------------------
 # Parse arguments
 # ------------------------------------------------------------
+# Python of Snakemake, which contains the packages for YAML files and schemas.
+snakemake_python() {
+  local interpreter=""
+  read -r interpreter <"$(command -v snakemake)" || true
+  interpreter="${interpreter#\#!}"
+  if [[ -x "$interpreter" ]]; then echo "$interpreter"; else echo python3; fi
+}
+
+load_config_file() {
+  local file="$1" settings
+
+  [[ -n "$file" && "$file" != -* ]] || die "Please provide a file for --config-file"
+  [[ -f "$file" ]] || die "The file specified for '--config-file' does not exist: $file"
+  check_dep
+  # The script checks the file with the schema and explains problems itself. It prints lines such as
+  # LENGTH_CUTOFF='500', only for settings of the schema and with quoted values.
+  settings="$("$(snakemake_python)" -B "$RULESDIR/scripts/read_config.py" "$file")" || exit 1
+
+  eval "$settings"
+
+  CONFIG_SAMPLES="$SAMPLETABLE_INPUT"
+  OUTDIR="$(remove_trailing_slash "$OUTDIR")"
+  [[ "$settings" != *CONDAENVS=* ]] || CLI_CONDA_PREFIX_SET=true
+}
+
 parse_params() {
   if [[ $# -eq 0 ]]; then
     usage
     exit 0
   fi
+
+  # The settings file replaces the defaults. The other options replace its values, in any order.
+  local i arguments=("$@")
+  for (( i = 0; i < $#; i++ )); do
+    if [[ "${arguments[i]}" == --config-file || "${arguments[i]}" == --configfile ]]; then
+      load_config_file "${arguments[i + 1]:-}"
+    fi
+  done
 
   while [[ $# -gt 0 ]]; do
     case "${1-}" in
@@ -804,8 +636,11 @@ parse_params() {
           die "Please provide a value for -n/--name"
         fi
         SAMPLE_NAME="$2"
-        validate_name "$SAMPLE_NAME"
         shift 2
+        ;;
+
+      --config-file|--configfile)
+        shift 2 # Already read above.
         ;;
 
       -i|--input_table)
@@ -826,14 +661,7 @@ parse_params() {
         if [[ -z "${2-}" || "${2-}" == -* ]]; then
           die "Please provide a value for -f/--table_format"
         fi
-        case "$2" in
-          excel|csv|tsv)
-            TABLE_FORMAT="$2"
-            ;;
-          *)
-            die "'--table_format' assumes one of the following arguments: $SAMPLETABLE_FORMAT_OPTIONS (default: $SAMPLETABLE_FORMAT_DEFAULT)"
-            ;;
-        esac
+        # The format is detected. The option is accepted so that earlier commands still work.
         shift 2
         ;;
 
@@ -896,12 +724,6 @@ parse_params() {
         shift 2
         ;;
 
-      --use_racon)
-        parse_bool "${2-}" "--use_racon"
-        USE_RACON="$REPLY"
-        shift 2
-        ;;
-
       --use_polypolish)
         parse_bool "${2-}" "--use_polypolish"
         USE_POLYPOLISH="$REPLY"
@@ -931,7 +753,7 @@ parse_params() {
       # ------------------------------------------------------
       --rasusa_args)
         if [[ -z "${2-}" ]] || is_known_option "${2-}"; then
-          die "Please provide arguments for '--rasusa_args'. Example: --rasusa_args \"-c 100 -g 5MB -O g\""
+          die "Please provide arguments for '--rasusa_args'. Example: --rasusa_args \"-c 50\""
         fi
         RASUSA_ARGS="$2"
         shift 2
@@ -996,14 +818,12 @@ parse_params() {
       # ------------------------------------------------------
       # Numeric / text options
       # ------------------------------------------------------
-      --racon_iteration)
+      --genome_size)
         if [[ -z "${2-}" || "${2-}" == -* ]]; then
-          die "Please provide a numeric value for --racon_iteration"
+          die "Please provide a value for --genome_size, for example 5m"
         fi
-        RACON_ITERATION="$2"
-        if ! is_integer "$RACON_ITERATION"; then
-          die "Invalid argument for --racon_iteration. Please provide a numeric value."
-        fi
+        parse_genome_size "$2"
+        GENOME_SIZE="$REPLY"
         shift 2
         ;;
 
@@ -1020,8 +840,8 @@ parse_params() {
           die "Please provide a numeric value for --polypolish_iteration"
         fi
         POLYPOLISH_ITERATION="$2"
-        if ! is_integer "$POLYPOLISH_ITERATION"; then
-          die "Invalid argument for --polypolish_iteration. Please provide a numeric value."
+        if ! is_integer "$POLYPOLISH_ITERATION" || (( 10#$POLYPOLISH_ITERATION < 1 )); then
+          die "Invalid argument for --polypolish_iteration. Please provide a number of 1 or more."
         fi
         shift 2
         ;;
@@ -1073,9 +893,7 @@ parse_params() {
         fi
         CONDAENVS="$(remove_trailing_slash "$2")"
         CLI_CONDA_PREFIX_SET=true
-        USE_IMAGE_CONDA_PREFIX=false
         shift 2
-        save_user_config || warn "Could not save user config to $CONFIG_FILE"
         ;;
 
       # ------------------------------------------------------
@@ -1105,6 +923,7 @@ parse_params() {
         msg "$PROGNAME will check if dependencies are ok..."
         PRINT_LOG=true
         check_dep
+        check_dep_versions
         exit 0
         ;;
 
@@ -1123,12 +942,11 @@ parse_params() {
         ;;
 
       *)
-        break
+        die "Unexpected argument: '$1'. Quote values that contain spaces. Please use $PROGNAME --help to get available options"
         ;;
     esac
   done
 
-  args=("$@")
   return 0
 }
 
@@ -1138,10 +956,16 @@ setup_colors
 # ------------------------------------------------------------
 # Mandatory argument checks
 # ------------------------------------------------------------
+# A sample given with '-l' replaces the sample sheet of the settings file.
+if [[ -n "$LONG_READS" && "$SAMPLETABLE_INPUT" == "$CONFIG_SAMPLES" ]]; then
+  SAMPLETABLE_INPUT=""
+fi
+
 if [[ -z "${LONG_READS}" && -z "${SAMPLETABLE_INPUT}" ]]; then
-  die "You must provide one of the following arguments: '-i' or '-l'
-       - To process multiple samples, use '-i' with a sample table.
-       - For single samples, use '-l' to specify the path to the nanopore data."
+  die "No samples were given. Use one of these options:
+       - '-i' with a sample sheet, for several samples
+       - '-l' with the Nanopore reads, for one sample
+       - '--config-file' with a settings file that contains 'samples: <sample sheet>'"
 fi
 
 if [[ -n "${LONG_READS}" && -n "${SAMPLETABLE_INPUT}" ]]; then
@@ -1153,7 +977,7 @@ if [[ -n "${LONG_READS}" && ! -f "${LONG_READS}" ]]; then
 fi
 
 if [[ -n "${SAMPLETABLE_INPUT}" && ! -f "${SAMPLETABLE_INPUT}" ]]; then
-  die "The file specified for '-i' (--input_table) does not exist: ${SAMPLETABLE_INPUT}"
+  die "The sample sheet does not exist: ${SAMPLETABLE_INPUT}"
 fi
 
 if [[ -n "${ILLUMINA_R1}" || -n "${ILLUMINA_R2}" ]]; then
@@ -1177,6 +1001,12 @@ if [[ "$READ_QUALITY" == "False" ]]; then
   USE_FILTLONG="False"
 fi
 
+# Snakemake runs in the output directory, so the path of the database must be absolute.
+if [[ -n "$PLASSEMBLER_DB" ]]; then
+  [[ -d "$PLASSEMBLER_DB" ]] || die "The Plassembler database does not exist: $PLASSEMBLER_DB"
+  PLASSEMBLER_DB="$(resolve_path "$PLASSEMBLER_DB")"
+fi
+
 # ------------------------------------------------------------
 # Read Conda Prefix from config
 # ------------------------------------------------------------
@@ -1196,14 +1026,35 @@ fi
 msg "$WELCOMEMSG" || true
 display_command "$@" || true
 
-check_dep || die "failed to check the $PROGNAME dependencies ...."
-
-[[ "$SKIP_CHECK_SHEET" == true ]] && warn "Sample sheet checks are disabled due to '--skip-check-sheet'"
+check_dep
 
 
 select_conda_prefix
 check_conda_prefix
 save_user_config || warn "Could not save user config to $CONFIG_FILE"
+
+# ------------------------------------------------------------
+# Check the input
+# ------------------------------------------------------------
+[[ "$SKIP_CHECK_SHEET" != true ]] || warn "The FASTQ files are not checked due to '--skip-check-sheet'"
+
+sample_args=()
+if [[ -n "$SAMPLETABLE_INPUT" ]]; then
+  msg "Checking the samples in '$SAMPLETABLE_INPUT'"
+  sample_args=(--sheet "$SAMPLETABLE_INPUT")
+else
+  sample_args=(--sample "$SAMPLE_NAME" --nanopore "$LONG_READS")
+  [[ -z "$ILLUMINA_R1" ]] || sample_args+=(--illumina_read1 "$ILLUMINA_R1" --illumina_read2 "$ILLUMINA_R2")
+fi
+[[ "$SKIP_CHECK_SHEET" != true ]] || sample_args+=(--skip-file-checks)
+
+# The script explains all problems itself. Otherwise, it prints the samples with absolute paths.
+SAMPLES="$(python3 -I -B "$RULESDIR/scripts/sample_sheet.py" "${sample_args[@]}")" || exit 1
+
+if [[ "$SAMPLES" != *,hybrid,* ]]; then
+  SHORT_READ_POLISH="False"
+  msg "The samples are nanopore-only. Short-read polishing is switched off"
+fi
 
 # ------------------------------------------------------------
 # Make output directory
@@ -1214,6 +1065,11 @@ fi
 
 if [[ -d "$OUTDIR" && "$OVERWRITE" != true ]]; then
   die "The output directory '$OUTDIR' already exists. Change directory or use '-w, --overwrite' to append results to previous runs."
+fi
+
+# Flye does not accept paths with spaces.
+if [[ "$(realpath -m -- "$OUTDIR")" == *[[:space:]]* ]]; then
+  die "The path of the output directory must not contain spaces: $(realpath -m -- "$OUTDIR")"
 fi
 
 mkdir -p "$OUTDIR"
@@ -1230,202 +1086,67 @@ fi
 touch "$OUTDIR/tmp_create_output_directory.success" || warn "Failed to create '$OUTDIR/tmp_create_output_directory.success'."
 
 # ------------------------------------------------------------
-# Single sample mode -> create sample table
+# Write the checked samples
 # ------------------------------------------------------------
-if [[ -f "${LONG_READS:-/dev/null}" && -z "${SAMPLETABLE_INPUT}" ]]; then
-  validate_name "$SAMPLE_NAME"
-  LONG_READS="$(resolve_path "$LONG_READS")"
-  HEADER="sample,data_type,nanopore,illumina_read1,illumina_read2"
-
-  if [[ -n "${ILLUMINA_R1}" && -n "${ILLUMINA_R2}" ]]; then
-    [[ -f "$ILLUMINA_R1" ]] || die "Illumina R1 file does not exist: $ILLUMINA_R1"
-    [[ -f "$ILLUMINA_R2" ]] || die "Illumina R2 file does not exist: $ILLUMINA_R2"
-
-    ILLUMINA_R1="$(resolve_path "$ILLUMINA_R1")"
-    ILLUMINA_R2="$(resolve_path "$ILLUMINA_R2")"
-
-    SAMPLE="${SAMPLE_NAME},hybrid,${LONG_READS},${ILLUMINA_R1},${ILLUMINA_R2}"
-    printf '%s\n%s\n' "$HEADER" "$SAMPLE" >"$DIR_INPUTSAMPLES/${TIME}_samples.csv"
-  else
-    SAMPLE="${SAMPLE_NAME},nanopore,${LONG_READS},,"
-    printf '%s\n%s\n' "$HEADER" "$SAMPLE" >"$DIR_INPUTSAMPLES/${TIME}_samples.csv"
-
-    SHORT_READ_POLISH="False"
-    PLASSEMBLER_STRATEGY="long"
-  fi
-
-  SAMPLETABLE="$DIR_INPUTSAMPLES/${TIME}_samples.csv"
-fi
-
-# ------------------------------------------------------------
-# Multiple samples mode -> normalize input table
-# ------------------------------------------------------------
-if [[ -f "${SAMPLETABLE_INPUT:-/dev/null}" ]]; then
-  msg "Found input sample table: $SAMPLETABLE_INPUT"
-
-  IN2CSV_TEMPORARY="$(mktemp)"
-  CSVCUT_TEMPORARY="$DIR_INPUTSAMPLES/${TIME}_sample_table.csv"
-
-  convert_sample_table "$SAMPLETABLE_INPUT" "$TABLE_FORMAT" "$IN2CSV_TEMPORARY" "$CSVCUT_TEMPORARY" \
-    || die "Failed to parse input table."
-
-  rm -f "$IN2CSV_TEMPORARY" 2>/dev/null || true
-
-  if [[ -f "$CSVCUT_TEMPORARY" && -s "$CSVCUT_TEMPORARY" ]]; then
-    SAMPLETABLE="$CSVCUT_TEMPORARY"
-    msg "Wrote a newly formatted sample table: $SAMPLETABLE"
-  else
-    die "Failed to parse input table."
-  fi
-
-  touch "$OUTDIR/tmp_format_samples_table.success"
-fi
-
-# ------------------------------------------------------------
-# Parse / validate sample table
-# ------------------------------------------------------------
-if [[ -f "${SAMPLETABLE:-/dev/null}" ]]; then
-  if [[ ! -s "$SAMPLETABLE" ]]; then
-    die "Failed to parse the sample table. Please check if your input table is correctly formatted.
-Table format:
-$SAMPLETABLEFORMAT"
-  fi
-
-  # Always validate the structure/content of the sample sheet itself
-  check_duplicate_sample_names "$SAMPLETABLE"
-  validate_sample_table_rows "$SAMPLETABLE"
-  validate_sample_table_mode "$SAMPLETABLE"
-  inspect_sample_table_metadata "$SAMPLETABLE"
-
-  if (( N_SAMPLES < 1 )); then
-    die "The sample table '$SAMPLETABLE' has fewer than 1 row. Exiting."
-  fi
-
-  if [[ "$SKIP_CHECK_SHEET" == true ]]; then
-    warn "Skipping FASTQ/compression checks due to '--skip-check-sheet'"
-    touch "$OUTDIR/tmp_parse_samples_table.success"
-  else
-    msg "Parsing the sample table: '$SAMPLETABLE' - this may take a while"
-
-    # Read the normalized CSV row by row.
-    while IFS=, read -r ID DATA_TYPE FILE1 FILE2 FILE3; do
-      [[ -z "${ID:-}" ]] && continue
-
-      case "$DATA_TYPE" in
-        nanopore)
-          log "--- checking nanopore sample '$ID'"
-
-          [[ -e "$FILE1" ]] || die "Cannot detect the path for sample '$ID'. For data_type='nanopore', provide ONT data."
-          check_full_path "$FILE1"
-          FILE1="$(resolve_path "$FILE1")"
-          check_files "$FILE1"
-
-          log "check_compression_type $FILE1 gz"
-          check_compression_type "$FILE1" gz
-
-          log "verify_fastx_file_format $FILE1 Fastq"
-          verify_fastx_file_format "$FILE1" Fastq
-          ;;
-
-        hybrid)
-          log "--- checking hybrid sample '$ID'"
-
-          [[ -e "$FILE1" && -e "$FILE2" && -e "$FILE3" ]] || die "Cannot detect paths for sample '$ID'. For data_type='hybrid', provide ONT and Illumina data."
-          check_full_path "$FILE1"
-          check_full_path "$FILE2"
-          check_full_path "$FILE3"
-
-          FILE1="$(resolve_path "$FILE1")"
-          FILE2="$(resolve_path "$FILE2")"
-          FILE3="$(resolve_path "$FILE3")"
-
-          check_files "$FILE1" "$FILE2" "$FILE3"
-
-          log "check_compression_type $FILE1 gz"
-          check_compression_type "$FILE1" gz
-          log "check_compression_type $FILE2 gz"
-          check_compression_type "$FILE2" gz
-          log "check_compression_type $FILE3 gz"
-          check_compression_type "$FILE3" gz
-
-          log "verify_fastx_file_format $FILE1 Fastq"
-          verify_fastx_file_format "$FILE1" Fastq
-          log "verify_fastx_file_format $FILE2 Fastq"
-          verify_fastx_file_format "$FILE2" Fastq
-          log "verify_fastx_file_format $FILE3 Fastq"
-          verify_fastx_file_format "$FILE3" Fastq
-          ;;
-
-        *)
-          die "Invalid data_type '$DATA_TYPE' for sample '$ID'. Allowed values: nanopore|hybrid"
-          ;;
-      esac
-    done < <(tail -n +2 "$SAMPLETABLE")
-
-    touch "$OUTDIR/tmp_parse_samples_table.success"
-  fi
-fi
+SAMPLETABLE="$DIR_INPUTSAMPLES/${TIME}_samples.csv"
+printf '%s\n' "$SAMPLES" >"$SAMPLETABLE"
+msg "Wrote the sample table: $SAMPLETABLE"
 
 # ------------------------------------------------------------
 # Write config.yaml
 # ------------------------------------------------------------
-if [[ -e "$OUTDIR/tmp_parse_samples_table.success" ]]; then
-  msg "Writing the config.yaml: '$OUTDIR/config.yaml'"
+msg "Writing the config.yaml: '$OUTDIR/config.yaml'"
 
-  cat >"$OUTDIR/config.yaml" <<EOF
-snakemake_dir:             ${RULESDIR}/
-working_dir:               ${OUTDIR}/
-samples:                   ${SAMPLETABLE}
+cat >"$OUTDIR/config.yaml" <<EOF
+# Written by $PROGNAME $VERSION. The settings are described in config/README.md of Nanobacta.
+working_dir:               $(yaml_quote "$OUTDIR")
+samples:                   $(yaml_quote "$SAMPLETABLE")
 
+# Modules
 READ_QUALITY:              ${READ_QUALITY}
 LONG_READ_POLISH:          ${LONG_READ_POLISH}
 SHORT_READ_POLISH:         ${SHORT_READ_POLISH}
 assemble_plasmids:         ${ASSEMBLE_PLASMIDS}
 ROTATION:                  ${ROTATION}
 
-# Read qc
+# Read QC
+genome_size:               ${GENOME_SIZE:-null}
 use_porechop:              ${USE_PORECHOP}
 use_rasusa:                ${USE_RASUSA}
 use_filtlong:              ${USE_FILTLONG}
-porechop_args:             ${PORECHOP_ARGS}
-rasusa_args:               ${RASUSA_ARGS}
-filtlong_args:             ${FILTLONG_ARGS}
+porechop_args:             $(yaml_quote "$PORECHOP_ARGS")
+rasusa_args:               $(yaml_quote "$RASUSA_ARGS")
+filtlong_args:             $(yaml_quote "$FILTLONG_ARGS")
 
 # Assembly
-flye_args:                 ${FLYE_ARGS}
+flye_args:                 $(yaml_quote "$FLYE_ARGS")
 
-# Polishing
-# if LONG_READ_POLISH is False, these values are ignored
-use_racon:                 ${USE_RACON}
-racon_iteration:           ${RACON_ITERATION}
-use_medaka:                ${USE_MEDAKA}
-medaka_model:              ${MEDAKA_MODEL}
+# Long-read polishing. Ignored if LONG_READ_POLISH is False
+medaka_model:              $(yaml_quote "$MEDAKA_MODEL")
 
-# if SHORT_READ_POLISH is False, these values are ignored
+# Short-read polishing. Ignored if SHORT_READ_POLISH is False
 use_polypolish:            ${USE_POLYPOLISH}
 polypolish_iteration:      ${POLYPOLISH_ITERATION}
-pypolca_args:              ${PYPOLCA_ARGS}
+pypolca_args:              $(yaml_quote "$PYPOLCA_ARGS")
 
-# Clean assemblies -> filter assemblies from DCS, filter for coverage and length cutoff
+# Assembly filter: control strand (DCS), minimum coverage and minimum length
 clean_assemblies:          ${CLEAN_ASSEMBLIES}
 coverage_cutoff:           ${COVERAGE_CUTOFF}
 length_cutoff:             ${LENGTH_CUTOFF}
 
-# Assembly qc
+# Assembly QC
 use_qualimap:              ${USE_QUALIMAP}
-qualimap_args:             ${QUALIMAP_ARGS}
+qualimap_args:             $(yaml_quote "$QUALIMAP_ARGS")
 
-# Plasmid assembly
-plassembler_strategy:      ${PLASSEMBLER_STRATEGY}
-plassembler_db:            ${PLASSEMBLER_DB}
-plassembler_args:          ${PLASSEMBLER_ARGS}
+# Plasmid assembly. The database is downloaded for the run if plassembler_db is null
+plassembler_db:            $([[ -n "$PLASSEMBLER_DB" ]] && yaml_quote "$PLASSEMBLER_DB" || printf 'null')
+plassembler_args:          $(yaml_quote "$PLASSEMBLER_ARGS")
 EOF
 
-  if [[ -s "$OUTDIR/config.yaml" ]]; then
-    touch "$OUTDIR/tmp_create_config.success"
-  else
-    die "Failed to write config.yaml"
-  fi
+if [[ -s "$OUTDIR/config.yaml" ]]; then
+  touch "$OUTDIR/tmp_create_config.success"
+else
+  die "Failed to write config.yaml"
 fi
 
 # ------------------------------------------------------------
@@ -1442,20 +1163,6 @@ if [[ -f "$OUTDIR/tmp_create_config.success" ]]; then
     read -r -a SNAKEMAKE_ARGS_ARR <<< "$SNAKEMAKE_ARGS"
   fi
 
-  dryrun_cmd=(
-    snakemake
-    -s "${RULESDIR}/Snakefile"
-    -c "${THREADS}"
-    --use-conda
-    --configfile "${OUTDIR}/config.yaml"
-    -d "${OUTDIR}"
-    --conda-prefix "${CONDAENVS}"
-    "${SNAKEMAKE_ARGS_ARR[@]}"
-    --nocolor
-    -q rules
-    -n
-  )
-
   run_cmd=(
     snakemake
     -s "${RULESDIR}/Snakefile"
@@ -1467,14 +1174,10 @@ if [[ -f "$OUTDIR/tmp_create_config.success" ]]; then
     "${SNAKEMAKE_ARGS_ARR[@]}"
   )
 
-  msg "Evaluating the configured snakemake pipeline in a dry-run..."
-  printf '[%s] --- Command: ' "$(date '+%F %T %Z')"
-  printf '%q ' "${dryrun_cmd[@]}"
-  printf '\n'
-
-  "${dryrun_cmd[@]}" || die "The dry run of the ${PROGNAME} pipeline failed. Please check the configuration file: ${OUTDIR}/config.yaml"
-
   if [[ "$AUTORUN" != true ]]; then
+    msg "Planning the workflow without running it..."
+    "${run_cmd[@]}" --nocolor -q rules -n \
+      || die "The dry run of the ${PROGNAME} pipeline failed. Please check the configuration file: ${OUTDIR}/config.yaml"
     printf 'To execute the pipeline, run the below command:\n'
     printf '%b' "$GREEN"
     printf '%q ' "${run_cmd[@]}"
@@ -1486,13 +1189,13 @@ if [[ -f "$OUTDIR/tmp_create_config.success" ]]; then
     printf '%q ' "${run_cmd[@]}"
     printf '\n'
 
-    if [[ "$QUIET" != true ]]; then
-      script -e -q -c "$(printf '%q ' "${run_cmd[@]}")" "${OUTDIR}/snakemake.typescript"
-    else
-      quiet_run_cmd=("${run_cmd[@]}")
-      quiet_run_cmd+=(-q all)
-      "${quiet_run_cmd[@]}"
+    if [[ "$QUIET" == true ]]; then
+      run_cmd+=(-q all)
+    elif command -v script >/dev/null 2>&1; then
+      # script keeps the colors of Snakemake in the terminal.
+      run_cmd=(script -e -q -c "$(printf '%q ' "${run_cmd[@]}")" "${OUTDIR}/snakemake.typescript")
     fi
+    "${run_cmd[@]}" || die "The workflow did not finish. Check the messages above. To continue after correcting the problem, repeat the command with '-w'."
   fi
 
   touch "$OUTDIR/tmp_processes_snakefile.success"

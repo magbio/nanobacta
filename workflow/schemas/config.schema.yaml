@@ -1,0 +1,123 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+description: Settings of the Nanobacta workflow
+type: object
+additionalProperties: false
+properties:
+  working_dir:
+    type: string
+    default: results
+    description: Folder for the results.
+  samples:
+    type: string
+    default: config/samples.csv
+    description: Sample sheet in Excel, CSV or TSV format.
+
+  READ_QUALITY:
+    type: boolean
+    default: true
+    description: Read statistics, and the read QC steps that are switched on below.
+  LONG_READ_POLISH:
+    type: boolean
+    default: true
+    description: Polish the assembly with the long reads.
+  SHORT_READ_POLISH:
+    type: boolean
+    default: true
+    description: Polish the assembly with the short reads. Ignored for nanopore samples.
+  assemble_plasmids:
+    type: boolean
+    default: false
+    description: Assemble plasmids with Plassembler.
+  ROTATION:
+    type: boolean
+    default: true
+    description: Reorient circular contigs with Dnaapler.
+
+  genome_size:
+    type: [integer, "null"]
+    minimum: 10000
+    default: null
+    description: Genome size of all samples in bp. It is estimated for each sample if not given.
+  use_porechop:
+    type: boolean
+    default: true
+  use_rasusa:
+    type: boolean
+    default: false
+  use_filtlong:
+    type: boolean
+    default: true
+  porechop_args:
+    type: string
+    default: ""
+  rasusa_args:
+    type: string
+    default: "-c 100 -s 1"
+  filtlong_args:
+    type: string
+    default: "--min_mean_q 10 --min_length 1000 -p 95"
+
+  flye_args:
+    type: string
+    default: ""
+
+  medaka_model:
+    type: string
+    minLength: 1
+    default: r1041_e82_400bps_bacterial_methylation
+
+  use_polypolish:
+    type: boolean
+    default: true
+  polypolish_iteration:
+    type: integer
+    minimum: 1
+    default: 1
+  pypolca_args:
+    type: string
+    default: ""
+
+  clean_assemblies:
+    type: boolean
+    default: true
+    description: Remove contigs of the ONT control strand (DCS).
+  coverage_cutoff:
+    type: number
+    minimum: 0
+    default: 5
+    description: Remove contigs with a lower mean read coverage.
+  length_cutoff:
+    type: integer
+    minimum: 0
+    default: 0
+    description: Remove contigs that are shorter than this length in bp.
+
+  use_qualimap:
+    type: boolean
+    default: false
+  qualimap_args:
+    type: string
+    default: "--java-mem-size=5G"
+
+  plassembler_db:
+    type: [string, "null"]
+    default: null
+    description: Folder of the Plassembler database. It is downloaded for the run if not given.
+  plassembler_args:
+    type: string
+    default: ""
+
+  # Options of the nanobacta command. The workflow itself does not use them.
+  threads:
+    type: [integer, "null"]
+    minimum: 1
+    default: null
+    description: Number of threads. All threads are used if not given.
+  conda_prefix:
+    type: [string, "null"]
+    default: null
+    description: Folder in which the tools are installed.
+  snakemake_args:
+    type: [string, "null"]
+    default: null
+    description: Arguments for Snakemake. They replace the default arguments of the nanobacta command.

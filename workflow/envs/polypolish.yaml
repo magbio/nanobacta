@@ -1,6 +1,7 @@
 channels:
-  - bioconda
   - conda-forge
+  - bioconda
+  - nodefaults
 dependencies:
-  - polypolish =0.6.0
-  - bwa =0.7.17
+  - polypolish =0.7.1
+  - bwa =0.7.19

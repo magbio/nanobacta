@@ -1,230 +1,202 @@
-"""
-Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-"""
+# Read statistics, adapter trimming, subsampling and filtering.
 
 
-def READ_QUALITY():
-    if config["READ_QUALITY"] == True:
-        QC = [rules.collect_nanoq.output.tsv]
-        QC.append(rules.nanoq_version.output.version)
-        if config["use_porechop"] == True:
-            QC.append(
-                [
-                    # expand(rules.run_porechop.output.trimmed_reads, sample=SAMPLES_NP),
-                    rules.porechop_version.output.version
-                ]
-            )
-        if config["use_filtlong"] == True:
-            QC.append(
-                [
-                    expand(rules.run_filtlong.output.filtered_reads, sample=SAMPLES_NP),
-                    rules.filtlong_version.output.version
-                ]
-        )
-        if config["use_rasusa"] == True:
-            QC.append(
-                [
-                    expand(rules.run_rasusa.output.reads, sample=SAMPLES_NP),
-                    rules.rasusa_version.output.version
-                ]
-        )
-        return QC
-    else:
-        return []
-
-
-"""
-nanoq
-"""
-
-
+# Statistics of the raw long reads.
 rule run_nanoq:
     input:
-        read=lambda wildcards: get_nanopore_fastq(wildcards),
+        reads=raw_long_reads,
     output:
-        stats=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.txt"),
-        stats_tsv=results_per_sample_dir + "{sample}/1_quality_ont_reads/fastq_stats.tsv",
-    threads: 16
+        stats=f"{READ_DIR}/fastq_stats.tsv",
+    log:
+        f"{READ_DIR}/nanoq.log",
     conda:
-        envs_dir + "nanoq.yaml"
+        "../envs/nanoq.yaml"
     shell:
-        """
-        nanoq  --header --stats --input {input} --report {output.stats}
-        csvtk space2tab {output.stats} | 
-            csvtk mutate2 -t -e " '{wildcards.sample}' " -n sample  | 
-            csvtk cut -t -f sample,reads,bases,n50,longest,shortest,mean_length,median_length,mean_quality,median_quality \
-                -o {output.stats_tsv}
-        """
-
-
-rule nanoq_version:
-    output:
-        version=results_all_samples_dir + "versions/nanoq_version.txt",
-    conda:
-        envs_dir + "nanoq.yaml"
-    shell:
-        """
-        nanoq --version > {output.version}
+        r"""
+        nanoq --header --stats --input {input.reads:q} 2> {log:q} \
+            | awk -v OFS='\t' '{{$1 = $1; print (NR == 1 ? "sample" : "{wildcards.sample}"), $0}}' \
+            > {output.stats:q}
         """
 
 
 rule collect_nanoq:
     input:
-        expand(rules.run_nanoq.output.stats_tsv, sample=SAMPLES_NP),
+        expand(rules.run_nanoq.output.stats, sample=SAMPLES),
     output:
-        tsv=results_all_samples_dir + "ont_reads_stats.tsv",
-        excel=results_all_samples_dir + "ont_reads_stats.xlsx",
+        tsv=f"{ALL_DIR}/ont_reads_stats.tsv",
+        excel=f"{ALL_DIR}/ont_reads_stats.xlsx",
+    log:
+        f"{ALL_DIR}/logs/collect_nanoq.log",
     conda:
-        envs_dir + "csvtk.yaml"
-    params:
-        " -d ' ' -T ",
+        "../envs/tables.yaml"
     shell:
         """
-        csvtk concat -t {input} {params} > {output.tsv}
-        csvtk csv2xlsx --format-numbers --tabs -E -I  {output.tsv} -o {output.excel}
+        csvtk concat -t {input:q} -o {output.tsv:q} 2> {log:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q} 2>> {log:q}
         """
 
 
-"""
-quality filtering
-"""
+# ------------------------------------------------------------
+# Genome size: the given value, or an estimate from the overlaps of the raw long reads
+# ------------------------------------------------------------
+rule write_genome_size:
+    output:
+        size=f"{READ_DIR}/genome_size.txt",
+    log:
+        f"{READ_DIR}/genome_size.log",
+    wildcard_constraints:
+        sample=one_of(name for name, size in GENOME_SIZES.items() if size),
+    params:
+        size=lambda wildcards: GENOME_SIZES[wildcards.sample],
+    shell:
+        "echo {params.size} > {output.size:q} 2> {log:q}"
 
 
+# LRGE compares 2500 with 5000 random reads. This is half of its default, and takes half of the time.
+rule estimate_genome_size:
+    input:
+        reads=raw_long_reads,
+    output:
+        size=f"{READ_DIR}/genome_size.txt",
+    log:
+        f"{READ_DIR}/genome_size.log",
+    wildcard_constraints:
+        sample=one_of(name for name, size in GENOME_SIZES.items() if not size),
+    conda:
+        "../envs/lrge.yaml"
+    threads: 8
+    params:
+        message=lambda wildcards: (
+            f"LRGE could not estimate the genome size of {wildcards.sample}. "
+            "Give the size with --genome_size or in the sample sheet, for example 5m"
+        ),
+    shell:
+        """
+        lrge -t {threads} -T 5000 -Q 2500 -s 1 -o {output.size:q} {input.reads:q} 2> {log:q} \
+            || {{ echo {params.message:q} | tee -a {log:q} >&2; exit 1; }}
+        """
+
+
+# ------------------------------------------------------------
+# Long reads: Rasusa, Filtlong and Porechop_ABI, in this order. Each step is optional.
+# Only the reads that are used for the assembly are kept.
+# ------------------------------------------------------------
+# Also selects the reads for Plassembler.
+rule run_rasusa:
+    input:
+        reads=raw_long_reads,
+        genome_size=rules.estimate_genome_size.output.size if RASUSA_NEEDS_SIZE else [],
+    output:
+        reads=(
+            f"{READ_DIR}/subsampled.fastq.gz"
+            if USE_RASUSA and not (USE_FILTLONG or USE_PORECHOP)
+            else temp(f"{READ_DIR}/subsampled.fastq.gz")
+        ),
+    log:
+        f"{READ_DIR}/rasusa.log",
+    conda:
+        "../envs/rasusa.yaml"
+    params:
+        args=config["rasusa_args"],
+    shell:
+        "rasusa reads "
+        + (
+            '--genome-size "$(cat {input.genome_size:q})" '
+            if RASUSA_NEEDS_SIZE
+            else ""
+        )
+        + "{params.args} -o {output.reads:q} {input.reads:q} 2> {log:q}"
+
+
+# Keeps the best reads up to 100x of the genome size, unless filtlong_args sets another target.
+rule run_filtlong:
+    input:
+        reads=rules.run_rasusa.output.reads if USE_RASUSA else raw_long_reads,
+        genome_size=(
+            rules.estimate_genome_size.output.size if FILTLONG_NEEDS_SIZE else []
+        ),
+    output:
+        reads=(
+            temp(f"{READ_DIR}/filtered.fastq.gz")
+            if USE_PORECHOP
+            else f"{READ_DIR}/filtered.fastq.gz"
+        ),
+    log:
+        f"{READ_DIR}/filtlong.log",
+    conda:
+        "../envs/filtlong.yaml"
+    threads: 4
+    params:
+        args=config["filtlong_args"],
+    shell:
+        "filtlong "
+        + (
+            "--target_bases $((100 * $(cat {input.genome_size:q}))) "
+            if FILTLONG_NEEDS_SIZE
+            else ""
+        )
+        + "{params.args} {input.reads:q} 2> {log:q} | pigz -p {threads} > {output.reads:q}"
+
+
+# Reads before adapter trimming.
+if USE_FILTLONG:
+    selected_long_reads = rules.run_filtlong.output.reads
+elif USE_RASUSA:
+    selected_long_reads = rules.run_rasusa.output.reads
+else:
+    selected_long_reads = raw_long_reads
+
+
+# Porechop can give both parts of a split read the same name. SeqKit makes the names unique.
+# https://github.com/bonsai-team/Porechop_ABI/issues/25
 rule run_porechop:
     input:
-        read=lambda wildcards: get_nanopore_fastq(wildcards),
+        reads=selected_long_reads,
     output:
-        trimmed_reads=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/trimmed.fastq"),
-        temp_trim_reads=temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/temp_trimmed.fastq"),
-    threads: 16
-    conda:
-        envs_dir + "porechop.yaml"
-    message:
-        "Executing porechop on {wildcards.sample}"
+        reads=f"{READ_DIR}/trimmed.fastq.gz",
     log:
-        results_per_sample_dir + "{sample}/1_quality_ont_reads/porechop.log",
-    params:
-        porechop_args=config["porechop_args"] if config["porechop_args"] is not None else '',
-    shell:
-        # add seqkit rename to avoid error due to duplicated ids after trimming (so far no release of this fix): https://github.com/bonsai-team/Porechop_ABI/issues/25, https://github.com/bonsai-team/Porechop_ABI/pull/17
-        """
-        porechop_abi {params.porechop_args} -t {threads} \
-            -i {input.read} \
-            -o {output.temp_trim_reads} 2>&1 | tee {log} >/dev/null 
-        seqkit rename --quiet --id-regexp "^([^[:space:]]+)" -o {output.trimmed_reads} {output.temp_trim_reads}
-        """
-
-
-rule porechop_version:
-    output:
-        version=results_all_samples_dir + "versions/porechop_version.txt",
+        f"{READ_DIR}/porechop.log",
     conda:
-        envs_dir + "porechop.yaml"
-    shell:
-        """
-        echo -ne "porechop " > {output.version} && porechop_abi --version >> {output.version}
-        """
-
-
-rule run_rasusa:  #filter for long reads
-    input:
-        rules.run_porechop.output.trimmed_reads
-        if config["use_porechop"] == True
-        else lambda wildcards: get_nanopore_fastq(wildcards),
-    output:
-        reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/subsampled.fastq.gz",
+        "../envs/porechop.yaml"
     threads: 16
-    conda:
-        envs_dir + "rasusa.yaml"
-    message:
-        "Executing rasusa on {wildcards.sample}"
-    log:
-        results_per_sample_dir + "{sample}/1_quality_ont_reads/rasusa.log",
     params:
-        rasusa_args=config["rasusa_args"] if config["rasusa_args"] is not None else '',
+        args=config["porechop_args"],
     shell:
         """
-        rasusa reads {params.rasusa_args} \
-            -o {output.reads} {input} 2> {log} 
+        {{
+            porechop_abi -t {threads} -i {input.reads:q} {params.args} \
+                | seqkit rename --id-regexp '^([^[:space:]]+)' -o {output.reads:q}
+        }} 2> {log:q}
         """
 
 
-rule rasusa_version:
-    output:
-        version=results_all_samples_dir + "versions/rasusa_version.txt",
-    conda:
-        envs_dir + "rasusa.yaml"
-    shell:
-        """
-        rasusa --version &> {output}
-        """
-
-def filtlong_input():
-    if config["use_rasusa"] == True:
-        return rules.run_rasusa.output.reads
-    elif config["use_porechop"] == True:
-        return rules.run_porechop.output.trimmed_reads
-    else:
-        return lambda wildcards: get_nanopore_fastq(wildcards)
-        
+# Reads used for the assembly, long-read polishing and coverage.
+long_reads = rules.run_porechop.output.reads if USE_PORECHOP else selected_long_reads
 
 
-rule run_filtlong:  #filter for long reads
-    input: filtlong_input(),
-    output:
-        filtered_reads=results_per_sample_dir + "{sample}/1_quality_ont_reads/filtered.fastq.gz",
-    threads: 16
-    conda:
-        envs_dir + "filtlong.yaml"
-    message:
-        "Executing Filtlong on {wildcards.sample}"
-    log:
-        results_per_sample_dir + "{sample}/1_quality_ont_reads/filtlong.log",
-    params:
-        filtlong_args=config["filtlong_args"] if config["filtlong_args"] is not None else '',
-    shell:
-        """
-        filtlong {params.filtlong_args} \
-            {input} 2> {log} | pigz > {output.filtered_reads}  
-        """
-
-
-rule filtlong_version:
-    output:
-        version=results_all_samples_dir + "versions/filtlong_version.txt",
-    conda:
-        envs_dir + "filtlong.yaml"
-    shell:
-        """
-        filtlong --version &> {output}
-        """
-
-
+# fastp detects the adapters of paired reads itself.
 rule trim_short_reads:
     input:
-        sample = lambda wildcards: [get_illumina_r1(wildcards), get_illumina_r2(wildcards)]
+        reads=raw_short_reads,
     output:
-        trimmed=[
-            temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}.1.fastq"), 
-            temp(results_per_sample_dir + "{sample}/1_quality_ont_reads/{sample}.2.fastq"),
-            ],
-        html= results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.html",
-        json= results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.json"
+        r1=temp(f"{READ_DIR}/{{sample}}.1.fastq"),
+        r2=temp(f"{READ_DIR}/{{sample}}.2.fastq"),
+        html=f"{READ_DIR}/fastp.html",
+        json=f"{READ_DIR}/fastp.json",
     log:
-        results_per_sample_dir + "{sample}/1_quality_ont_reads/fastp.log"
-    params:
-        adapters="--adapter_sequence ACGGCTAGCTA --adapter_sequence_r2 AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC",
-        extra="--detect_adapter_for_pe  --correction --trim_poly_x --qualified_quality_phred 20"
+        f"{READ_DIR}/fastp.log",
+    conda:
+        "../envs/fastp.yaml"
     threads: 4
-    wrapper:
-        "0.71.0/bio/fastp"
+    shell:
+        """
+        fastp --thread {threads} \
+            --detect_adapter_for_pe --correction --trim_poly_x --qualified_quality_phred 20 \
+            --in1 {input.reads[0]:q} --in2 {input.reads[1]:q} \
+            --out1 {output.r1:q} --out2 {output.r2:q} \
+            --html {output.html:q} --json {output.json:q} 2> {log:q}
+        """
+
+
+if config["READ_QUALITY"]:
+    TARGETS += rules.collect_nanoq.output

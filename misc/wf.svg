@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 926" width="1060" height="926" font-family="DejaVu Sans, Verdana, Arial, sans-serif">
+<title>Nanobacta workflow</title>
+<defs><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1b7837"/></marker><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b2003f"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#555555"/></marker></defs>
+<rect width="1060" height="926" fill="#fff"/>
+<text x="530" y="42" font-size="26" font-weight="bold" text-anchor="middle" fill="#222">Nanobacta workflow</text>
+<rect x="50" y="74" width="520" height="42" rx="21" fill="#d9ead3" stroke="#1b7837" stroke-width="1.6"/>
+<text x="310.0" y="101" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Nanopore reads</text>
+<rect x="660" y="74" width="350" height="42" rx="21" fill="#f3c9d8" stroke="#b2003f" stroke-width="1.6"/>
+<text x="835.0" y="101" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Illumina reads (hybrid)</text>
+<rect x="50" y="150" width="520" height="160" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="64" y="176" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Read preparation</text>
+<text x="78" y="200" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Read statistics (NanoQ)</text>
+<circle cx="548" cy="195" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="78" y="224" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Genome size: given, or estimated (LRGE)</text>
+<circle cx="548" cy="219" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="78" y="248" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Random subsampling (Rasusa)</text>
+<circle cx="548" cy="243" r="7.5" stroke-width="2.2" fill="#fff" stroke="#888" stroke-dasharray="3.2 2.6"/>
+<text x="78" y="272" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Best reads up to 100× genome size (Filtlong)</text>
+<circle cx="548" cy="267" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="78" y="296" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Adapter trimming (Porechop_ABI)</text>
+<circle cx="548" cy="291" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<rect x="50" y="344" width="520" height="40" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="64" y="370" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Assembly (Flye)</text>
+<circle cx="548" cy="364" r="7.5" stroke-width="2.2" fill="#7b5ea7" stroke="#5a3f86"/>
+<rect x="50" y="418" width="520" height="40" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="64" y="444" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Reorientation of circular contigs (Dnaapler)</text>
+<circle cx="548" cy="438" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<rect x="50" y="492" width="520" height="40" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="64" y="518" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Polishing with long reads (Medaka)</text>
+<circle cx="548" cy="512" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<rect x="160" y="566" width="410" height="88" rx="5" fill="#fbe3ec" stroke="#b2003f" stroke-width="1.6"/>
+<text x="174" y="592" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Polishing with short reads (hybrid)</text>
+<text x="188" y="616" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Polypolish</text>
+<circle cx="548" cy="611" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="188" y="640" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Pypolca</text>
+<circle cx="548" cy="635" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<rect x="50" y="688" width="520" height="136" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="64" y="714" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Assembly filter and quality control</text>
+<text x="78" y="738" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Read coverage (BamToCov, minimap2)</text>
+<circle cx="548" cy="733" r="7.5" stroke-width="2.2" fill="#7b5ea7" stroke="#5a3f86"/>
+<text x="78" y="762" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Removal of the control strand (DCS)</text>
+<circle cx="548" cy="757" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="78" y="786" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Removal of low-coverage and short contigs</text>
+<circle cx="548" cy="781" r="7.5" stroke-width="2.2" fill="#7b5ea7" stroke="#5a3f86"/>
+<text x="78" y="810" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Mapping report (Qualimap)</text>
+<circle cx="548" cy="805" r="7.5" stroke-width="2.2" fill="#fff" stroke="#888" stroke-dasharray="3.2 2.6"/>
+<rect x="50" y="858" width="520" height="42" rx="21" fill="#e8e8e8" stroke="#777" stroke-width="1.6"/>
+<text x="310.0" y="885" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Final assembly and summary tables</text>
+<rect x="660" y="150" width="350" height="40" rx="5" fill="#fbe3ec" stroke="#b2003f" stroke-width="1.6"/>
+<text x="674" y="176" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Read trimming (fastp)</text>
+<circle cx="988" cy="170" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<rect x="660" y="344" width="350" height="88" rx="5" fill="#fff3d1" stroke="#d6a400" stroke-width="1.6"/>
+<text x="674" y="370" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Plasmid assembly</text>
+<text x="688" y="394" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Raw Nanopore reads, ~100× (Rasusa)</text>
+<circle cx="988" cy="389" r="7.5" stroke-width="2.2" fill="#fff" stroke="#888" stroke-dasharray="3.2 2.6"/>
+<text x="688" y="418" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Plassembler</text>
+<circle cx="988" cy="413" r="7.5" stroke-width="2.2" fill="#fff" stroke="#888" stroke-dasharray="3.2 2.6"/>
+<rect x="660" y="466" width="350" height="42" rx="21" fill="#e8e8e8" stroke="#777" stroke-width="1.6"/>
+<text x="835.0" y="493" font-size="16" font-weight="bold" text-anchor="middle" fill="#222">Plasmid sequences and table</text>
+<path d="M110 116 L110 147" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 116 L350 147" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M110 310 L110 341" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 310 L350 341" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M110 384 L110 415" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 384 L350 415" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M110 458 L110 489" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 458 L350 489" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M110 824 L110 855" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 824 L350 855" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M110 532 L110 685" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M350 532 L350 563" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M350 654 L350 685" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M875.0 116 L875.0 147" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M875.0 190 L875.0 341" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M570 95 L615.0 95 L615.0 298 L720 298 L720 341" fill="none" stroke="#555555" stroke-width="3" stroke-linejoin="round" marker-end="url(#b)"/>
+<path d="M570 364 L657 364" fill="none" stroke="#555555" stroke-width="3" stroke-linejoin="round" marker-end="url(#b)"/>
+<path d="M720 432 L720 463" fill="none" stroke="#1b7837" stroke-width="3" stroke-linejoin="round" marker-end="url(#g)"/>
+<path d="M875.0 432 L875.0 463" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<path d="M1010 170 L1038 170 L1038 610 L573 610" fill="none" stroke="#b2003f" stroke-width="3" stroke-linejoin="round" marker-end="url(#r)"/>
+<text x="660" y="702" font-size="15.5" font-weight="bold" text-anchor="start" fill="#222">Legend</text>
+<circle cx="674" cy="726" r="7.5" stroke-width="2.2" fill="#7b5ea7" stroke="#5a3f86"/>
+<text x="696" y="731" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Always runs</text>
+<circle cx="674" cy="752" r="7.5" stroke-width="2.2" fill="#fff" stroke="#222"/>
+<text x="696" y="757" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">On by default, can be switched off</text>
+<circle cx="674" cy="778" r="7.5" stroke-width="2.2" fill="#fff" stroke="#888" stroke-dasharray="3.2 2.6"/>
+<text x="696" y="783" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Off by default</text>
+<path d="M660 804 L688 804" stroke="#1b7837" stroke-width="3"/>
+<text x="696" y="809" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Long-read-only assembly</text>
+<path d="M660 830 L688 830" stroke="#b2003f" stroke-width="3"/>
+<text x="696" y="835" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Hybrid assembly</text>
+<path d="M660 856 L688 856" stroke="#555555" stroke-width="3"/>
+<text x="696" y="861" font-size="14.5" font-weight="normal" text-anchor="start" fill="#222">Both</text>
+</svg>

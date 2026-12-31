@@ -1,0 +1,31 @@
+# Environment for the nanobacta command. Snakemake installs the assembly tools at the first run with
+# the Conda of this environment, from the files in workflow/envs/.
+[workspace]
+name = "nanobacta"
+version = "0.4.0"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.14.*"
+snakemake-minimal = "==9.27.2"
+csvtk = "==0.39.0"
+conda = "*"
+
+# Makes the nanobacta command available, also outside of the repository.
+[activation.env]
+PATH = "$PIXI_PROJECT_ROOT/bin:$PATH"
+
+[tasks]
+test = "python -B -m unittest discover -s tests"
+
+# Tools for the diagram of the rules in the README.
+[feature.figures.dependencies]
+python = "3.12.*"
+librsvg = "*"
+
+[feature.figures.pypi-dependencies]
+snakevision = "==1.1.0"
+
+[environments]
+figures = { features = ["figures"], no-default-feature = true }

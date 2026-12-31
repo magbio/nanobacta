@@ -1,6 +1,0 @@
-channels:
-  - bioconda
-  - conda-forge
-dependencies:
-  - referenceseeker = 1.8.0
-  - csvtk = 0.25.0

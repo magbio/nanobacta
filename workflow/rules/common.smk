@@ -1,70 +1,96 @@
-"""
-Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
+# Settings, sample sheet and folders shared by all rules.
+import re
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+from snakemake.exceptions import WorkflowError
+from snakemake.utils import validate
 
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-"""
-
-NOFORMAT = "\033[0m"
-BOLD = "\033[1m"
-UNDERLINE = "\033[4m"
-RED = "\033[31m"
-GREEN = "\033[32m"
-YELLOW = "\033[93m"
-
-# DIRS: 2_results_per_sample #NO starting slash
+# Checks the settings and fills in the default of each setting that is not given.
+validate(config, "../schemas/config.schema.yaml")
 
 
-# DIRS: 3_results_all_samples
+def import_script(name):
+    """Import a module from workflow/scripts.
+
+    Snakemake stores files of a workflow deployed from GitHub under names that a plain import
+    cannot find, so the module is loaded from its exact path.
+    """
+    loader = SourceFileLoader(name, str(workflow.source_path(f"../scripts/{name}.py")))
+    imported = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(imported)
+    return imported
 
 
+def has_option(arguments, *options):
+    """Return True if one of the options is part of the arguments of a tool."""
+    return any(word.startswith(options) for word in arguments.split())
 
 
-onstart:
-    print(r"""
+sample_sheet = import_script("sample_sheet")
+try:
+    SAMPLES = sample_sheet.load_samples(config["samples"])
+except sample_sheet.SampleError as error:
+    raise WorkflowError(str(error))
+HYBRID = all(row["data_type"] == "hybrid" for row in SAMPLES.values())
 
-      _   _                       _                   _         
-     | \ | |                     | |                 | |        
-     |  \| |  __ _  _ __    ___  | |__    __ _   ___ | |_  __ _ 
+# Optional steps. A step runs only if its module is switched on as well.
+USE_PORECHOP = config["READ_QUALITY"] and config["use_porechop"]
+USE_RASUSA = config["READ_QUALITY"] and config["use_rasusa"]
+USE_FILTLONG = config["READ_QUALITY"] and config["use_filtlong"]
+
+USE_SHORT_READS = config["SHORT_READ_POLISH"] and HYBRID
+USE_POLYPOLISH = USE_SHORT_READS and config["use_polypolish"]
+
+# The genome size is needed for a target depth, unless the tool arguments set the size or the target.
+RASUSA_NEEDS_SIZE = has_option(
+    config["rasusa_args"], "-c", "--coverage"
+) and not has_option(config["rasusa_args"], "-g", "--genome-size")
+FILTLONG_NEEDS_SIZE = not has_option(config["filtlong_args"], "-t", "--target_bases")
+# The sample sheet can give the size of each sample, and genome_size the size of all others.
+GENOME_SIZES = {
+    name: row["genome_size"] or config["genome_size"] for name, row in SAMPLES.items()
+}
+
+RESULTS = config["working_dir"].rstrip("/")
+SAMPLE_DIR = f"{RESULTS}/2_results_per_sample/{{sample}}"
+ALL_DIR = f"{RESULTS}/3_results_all_samples"
+READ_DIR = f"{SAMPLE_DIR}/1_quality_ont_reads"
+FLYE_DIR = f"{SAMPLE_DIR}/2_flye_assembly_ont"
+POLISH_DIR = f"{SAMPLE_DIR}/3_polished_assembly"
+ROTATION_DIR = f"{SAMPLE_DIR}/4_genome_rotation"
+CLEAN_DIR = f"{SAMPLE_DIR}/4_genome_clean"
+QUALITY_DIR = f"{SAMPLE_DIR}/4_quality_ont_assembly"
+PLASMID_DIR = f"{SAMPLE_DIR}/plasmids"
+
+# Files requested by rule all.
+TARGETS = []
+
+BANNER = r"""
+      _   _                       _                   _
+     | \ | |                     | |                 | |
+     |  \| |  __ _  _ __    ___  | |__    __ _   ___ | |_  __ _
      | .   | / _  || '_ \  / _ \ | '_ \  / _  | / __|| __|/ _  |
      | |\  || (_| || | | || (_) || |_) || (_| || (__ | |_| (_| |
      |_| \_| \__,_||_| |_| \___/ |_.__/  \__,_| \___| \__|\__,_|
-                                                                
+
      Assemble Oxford Nanopore sequencing data of bacterial genomes
-
-    """)
-    sys.stdout.flush()  # output is flushed immediately
+"""
 
 
-
-onsuccess:
-    print(
-        YELLOW
-        + BOLD
-        + "\n\n                  "
-        + program_name
-        + NOFORMAT
-        + GREEN
-        + r"""
-         ______ _       _     _              _
-        |  ____(_)     (_)   | |            | |
-        | |__   _ _ __  _ ___| |__   ___  __| |
-        |  __| | | '_ \| / __| '_ \ / _ \/ _` |
-        | |    | | | | | \__ | | | |  __| (_| |
-        |_|    |_|_| |_|_|___|_| |_|\___|\__,_|   !!Congrats!!
+def one_of(names):
+    """Return a pattern that matches only these names, and nothing if there are none."""
+    return "|".join(re.escape(name) for name in names) or "(?!)"
 
 
-    """
-        + NOFORMAT
-    )
-    sys.stdout.flush()  # output is flushed immediately
+wildcard_constraints:
+    sample=one_of(SAMPLES),
 
 
+def raw_long_reads(wildcards):
+    return SAMPLES[wildcards.sample]["nanopore"]
 
+
+def raw_short_reads(wildcards):
+    row = SAMPLES[wildcards.sample]
+    return [row["illumina_read1"], row["illumina_read2"]]

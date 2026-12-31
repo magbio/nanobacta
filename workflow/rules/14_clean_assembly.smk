@@ -1,79 +1,95 @@
-"""
-Copyright (c) 2023, Mostafa Abdel-Glil (mostafa.abdelglil@fli.de)
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-"""
+# Removal of the ONT control strand, and of short contigs and contigs with low coverage.
+# The DNA control strand (DCS) is a 3.6 kb fragment of phage lambda that some library kits add as a
+# positive control.
 
 
-contaminated_sequences = os.path.join(workflow_dir, "data/DCS.fa")
+rule map_contigs_to_dcs:
+    input:
+        fasta=polished_assembly,
+        dcs=workflow.source_path("../data/DCS.fa"),
+    output:
+        paf=temp(f"{CLEAN_DIR}/{{sample}}_dcs.paf"),
+    log:
+        f"{CLEAN_DIR}/map_contigs_to_dcs.log",
+    conda:
+        "../envs/mapping.yaml"
+    shell:
+        "minimap2 -x asm5 --secondary=no -t {threads} {input.dcs:q} {input.fasta:q} > {output.paf:q} 2> {log:q}"
+
+
+# Contigs that consist of DCS to at least half of their length. This also finds contigs with several
+# DCS copies, and keeps chromosomes and plasmids that contain a lambda-like region.
+rule find_dcs_contigs:
+    input:
+        paf=rules.map_contigs_to_dcs.output.paf,
+    output:
+        names=f"{CLEAN_DIR}/{{sample}}_dcs.txt",
+    log:
+        f"{CLEAN_DIR}/find_dcs_contigs.log",
+    params:
+        min_percent=50,
+    shell:
+        r"""
+        awk -F '\t' '{{size[$1] = $2; dcs[$1] += $4 - $3}}
+            END {{for (contig in dcs) if (100 * dcs[contig] >= {params.min_percent} * size[contig]) print contig}}' \
+            {input.paf:q} > {output.names:q} 2> {log:q}
+        """
 
 
 rule clean_assemblies_from_dcs:
     input:
-        contig=which_assembly(),
-        db=contaminated_sequences,
+        fasta=polished_assembly,
+        names=rules.find_dcs_contigs.output.names,
     output:
-        bam=temp(results_per_sample_dir + "{sample}/4_genome_clean/{sample}_map.bam"),
-        clean=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_clean.fasta",
-        contam=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_dcs.fasta",
-        contam_contig_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_dcs.txt",
-    conda:
-        envs_dir + "mapping.yaml"
-    params:
-        minimap2_params = ""  
+        fasta=f"{CLEAN_DIR}/{{sample}}_clean.fasta",
+        dcs=f"{CLEAN_DIR}/{{sample}}_dcs.fasta",
     log:
-        results_per_sample_dir + "{sample}/4_genome_clean/filtering.log",
+        f"{CLEAN_DIR}/clean_assemblies_from_dcs.log",
+    conda:
+        "../envs/tables.yaml"
     shell:
         """
-        minimap2 -a -x asm5 --secondary=no -t {threads} {params.minimap2_params} {input.db} {input.contig} 2>>{log} | 
-            samtools view -bhS -@ {threads} -o {output.bam}
-
-        samtools view -h -@{threads} -F 4 {output.bam} | 
-            samtools sort -@ {threads} | 
-            samtools fastq -@ {threads}  | 
-            seqkit fq2fa | seqkit seq -M 5000 -o {output.contam} #the maximum contig length to consider contamination is 5000
-        
-        seqkit seq -n {output.contam} -o {output.contam_contig_names}
-
-        seqkit grep -v -n -f {output.contam_contig_names} {input.contig} -o {output.clean}
+        seqkit grep -f {input.names:q} {input.fasta:q} -o {output.dcs:q} 2> {log:q}
+        seqkit grep -v -f {input.names:q} {input.fasta:q} -o {output.fasta:q} 2>> {log:q}
         """
 
+
+# The two cutoffs always apply, also if the DCS contigs are kept.
 rule filter_assembly_for_coverage:
     input:
-        contig=rules.clean_assemblies_from_dcs.output.clean,
-        coverage=rules.calculate_coverage.output.cov_contig,
-        contam_contig_names = rules.clean_assemblies_from_dcs.output.contam_contig_names,
+        fasta=(
+            rules.clean_assemblies_from_dcs.output.fasta
+            if config["clean_assemblies"]
+            else polished_assembly
+        ),
+        coverage=rules.calculate_coverage.output.contigs,
     output:
-        high_cov_fasta=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.fasta",
-        high_cov_names=results_per_sample_dir + "{sample}/4_genome_clean/{sample}_highcov.txt",
+        fasta=f"{CLEAN_DIR}/{{sample}}_highcov.fasta",
+        names=f"{CLEAN_DIR}/{{sample}}_highcov.txt",
+    log:
+        f"{CLEAN_DIR}/filter_assembly_for_coverage.log",
     conda:
-        envs_dir + "mapping.yaml"
-    params: 
-        coverage_cutoff=str(config["coverage_cutoff"]) if config["coverage_cutoff"] else "0",
-        length_cutoff=str(config["length_cutoff"]) if config["length_cutoff"] else "0"
+        "../envs/tables.yaml"
+    params:
+        min_coverage=config["coverage_cutoff"],
+        min_length=config["length_cutoff"],
     shell:
+        r"""
+        awk -F '\t' 'NR > 1 && $3 >= {params.min_coverage} {{print $2}}' {input.coverage:q} > {output.names:q}
+        seqkit grep -f {output.names:q} {input.fasta:q} 2> {log:q} \
+            | seqkit seq -m {params.min_length} -o {output.fasta:q} 2>> {log:q}
         """
-        csvtk filter2 -t -f ' $mean_coverage > {params.coverage_cutoff} ' {input.coverage} | 
-        csvtk cut -t -f contig_nr | csvtk grep -tH  -v -P {input.contam_contig_names} | csvtk del-header  -o {output.high_cov_names}
 
-        seqkit grep -f {output.high_cov_names} {input.contig} | seqkit seq -m {params.length_cutoff} -o {output.high_cov_fasta}
-        """
 
 rule final_assembly:
     input:
-        which_assembly()
-        if not config["clean_assemblies"]
-        else rules.filter_assembly_for_coverage.output.high_cov_fasta,
+        fasta=rules.filter_assembly_for_coverage.output.fasta,
     output:
-        final_polished=assembly_dir_all + "{sample}.fasta",
+        fasta=f"{ALL_DIR}/0_final_assembly/{{sample}}.fasta",
+    log:
+        f"{CLEAN_DIR}/final_assembly.log",
     shell:
-        "cp {input} {output}"
+        "cp {input.fasta:q} {output.fasta:q} 2> {log:q}"
 
+
+TARGETS += expand(rules.final_assembly.output.fasta, sample=SAMPLES)

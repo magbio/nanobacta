@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use Nanobacta, please cite the article below. Please also cite the tools that the workflow runs."
+type: software
+title: "Nanobacta: a Snakemake workflow for bacterial genome assembly from Oxford Nanopore reads"
+authors:
+  - family-names: Abdel-Glil
+    given-names: Mostafa Y.
+version: 0.4.0
+date-released: 2026-12-31
+license: BSD-3-Clause
+repository-code: https://gitlab.com/FLI_Bioinfo/nanobacta
+keywords:
+  - bacterial genome assembly
+  - Oxford Nanopore
+  - hybrid assembly
+  - Snakemake
+preferred-citation:
+  type: article
+  title: "High intra-laboratory reproducibility of nanopore sequencing in bacterial species underscores advances in its accuracy"
+  authors:
+    - family-names: Abdel-Glil
+      given-names: Mostafa Y.
+    - family-names: Brandt
+      given-names: Christian
+    - family-names: Pletz
+      given-names: Mathias W.
+    - family-names: Neubauer
+      given-names: Heinrich
+    - family-names: Sprague
+      given-names: Lisa
+  journal: Microbial Genomics
+  year: 2025
+  doi: 10.1099/mgen.0.001372

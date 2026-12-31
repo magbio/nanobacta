@@ -1,0 +1,6 @@
+# Small simulated test case. Settings left out here use the workflow defaults.
+working_dir: results
+samples: config/samples.csv
+
+polypolish_iteration: 2
+length_cutoff: 1000

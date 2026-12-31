@@ -8,7 +8,7 @@ authors:
 version: 0.4.0
 date-released: 2026-12-31
 license: BSD-3-Clause
-repository-code: https://gitlab.com/FLI_Bioinfo/nanobacta
+repository-code: https://github.com/magbio/nanobacta
 keywords:
   - bacterial genome assembly
   - Oxford Nanopore

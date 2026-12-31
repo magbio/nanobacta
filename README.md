@@ -1,7 +1,7 @@
-[![stability](https://img.shields.io/badge/Stability-stable-brightgreen.svg?style=flat-square)](https://gitlab.com/FLI_Bioinfo/nanobacta/-/releases)
+[![stability](https://img.shields.io/badge/Stability-stable-brightgreen.svg?style=flat-square)](https://github.com/magbio/nanobacta/releases)
 [![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
 [![Snakemake](https://img.shields.io/badge/Snakemake-%E2%89%A57.32.4-brightgreen.svg)](https://snakemake.github.io)
-[![release](https://gitlab.com/FLI_bioinfo/nanobacta/-/badges/release.svg)](https://gitlab.com/FLI_Bioinfo/nanobacta/-/releases)
+[![release](https://img.shields.io/github/v/release/magbio/nanobacta)](https://github.com/magbio/nanobacta/releases)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.14601976.svg)](https://doi.org/10.5281/zenodo.14601976)
 [![OS](https://img.shields.io/badge/OS-Linux-brightgreen)]()
 
@@ -85,7 +85,7 @@ IMAGE_DIR="/path/to/container_images"
 mkdir -p "$IMAGE_DIR"
 
 apptainer pull --dir "$IMAGE_DIR" \
-  oras://registry.gitlab.com/fli_bioinfo/nanobacta:v0.4.0
+  oras://ghcr.io/magbio/nanobacta:v0.4.0
 
 NANOBACTA_IMAGE="$IMAGE_DIR/nanobacta_v0.4.0.sif"
 
@@ -119,7 +119,7 @@ source ~/.bashrc
 [Pixi](https://pixi.sh) installs the versions that are recorded in [pixi.lock](pixi.lock), on x86-64 Linux. Conda is included.
 
 ```bash
-git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
+git clone https://github.com/magbio/nanobacta.git
 cd nanobacta
 pixi install --locked
 
@@ -143,7 +143,7 @@ pixi run --manifest-path /path/to/nanobacta nanobacta -l nanopore.fastq.gz -o re
 This needs Conda, for example from [Miniforge](https://conda-forge.org/download/), on x86-64 Linux.
 
 ```bash
-git clone https://gitlab.com/FLI_Bioinfo/nanobacta.git
+git clone https://github.com/magbio/nanobacta.git
 cd nanobacta
 
 # Create and activate the environment
@@ -432,7 +432,7 @@ Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes
 ------------------------------------------------------------------------------
 Version    : 0.4.0
 Author     : Mostafa Abdel-Glil <mostafa.abdelglil@fli.de>
-Source code: https://gitlab.com/FLI_Bioinfo/nanobacta
+Source code: https://github.com/magbio/nanobacta
 ------------------------------------------------------------------------------
 USAGE:
    nanobacta -l <long_reads> -o <working_dir>                                    # One sample - nanopore only
@@ -516,7 +516,7 @@ Accession numbers for raw sequencing data and generated assemblies are available
 
 ## Author
 
-- Mostafa Abdel-Glil ([@mostafaabdelglil](https://gitlab.com/mostafaabdelglil))
+- Mostafa Abdel-Glil ([@magbio](https://github.com/magbio))
 
 ## References
 

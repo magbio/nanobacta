@@ -52,7 +52,6 @@ class LauncherTest(unittest.TestCase):
         for name, text in {
             "CITATION.cff": f"version: {version}\n",
             "CHANGELOG.md": f"## [{version}]",
-            "README.md": f"Version    : {version}\n",
             "pixi.toml": f'version = "{version}"\n',
         }.items():
             self.assertIn(text, (ROOT / name).read_text(), name)

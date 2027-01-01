@@ -511,13 +511,6 @@ The settings are described in [config/README.md](config/README.md).
 ## Full command-line help
 
 ```text
-Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes
-Nanobacta defaults (filesystem_delay) are read from: ~/.nanobacta/config/defaults.yaml
-------------------------------------------------------------------------------
-Version    : 0.4.0
-Author     : Mostafa Abdel-Glil <mostafa.abdelglil@fli.de>
-Source code: https://github.com/magbio/nanobacta
-------------------------------------------------------------------------------
 USAGE:
    nanobacta -l <long_reads> -o <working_dir>                                    # One sample - nanopore only
    nanobacta -l <long_reads> -1 <illumina_r1> -2 <illumina_r2> -o <working_dir>  # One sample - nanopore + short reads

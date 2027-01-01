@@ -376,7 +376,7 @@ create_computer_defaults
 usage() {
   msg_ns ""
   msg_ns "${ORANGE}Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes${NOFORMAT}"
-  msg_ns "${PURPLE_BOLD}Nanobacta defaults (filesystem_delay) are read from: ${COMPUTER_DEFAULTS}${NOFORMAT}"
+  msg_ns "${PURPLE_BOLD}Nanobacta defaults are read from: ${COMPUTER_DEFAULTS}${NOFORMAT}"
   msg_ns "------------------------------------------------------------------------------"
   msg_ns "Version    : $VERSION"
   msg_ns "Author     : $AUTHOR <$EMAIL>"

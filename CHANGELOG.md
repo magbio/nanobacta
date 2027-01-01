@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.4.0] - 2027-01-01
 
-Checks the assemblies for gaps and reports their status, selects the reads by genome size, accepts simpler sample sheets and uncompressed reads, reads its settings from a file, corrects several errors and updates the tools. The `nanobacta` command and the main result files keep their names. The results can differ from 0.3.0, so use the same version for all samples of a study.
+Checks the assemblies for gaps and reports their status, selects the reads by genome size, accepts simpler sample sheets and uncompressed reads, reads its settings from a file, corrects several errors and updates the tools. The `nanobacta` command, the tables (`.tsv`) and the final assemblies keep their names. The results can differ from 0.3.0, so use the same version for all samples of a study.
 
 ### Fixed
 
@@ -38,6 +38,8 @@ Checks the assemblies for gaps and reports their status, selects the reads by ge
 - **Sample sheets** need the Illumina columns only for hybrid samples, and may contain relative paths. The order of the columns, capital letters, additional columns, empty rows and missing cells at the end of a row do not matter. CSV files may use semicolons, and any sheet name is accepted in Excel files. The format is detected, so `-f` is no longer needed and is ignored.
 - **Errors in the sample sheet** are listed together, with line numbers, the columns that were found and the columns that are needed.
 - **Read files** can be compressed with gzip or uncompressed. The check before the run also finds swapped Nanopore and Illumina files, the same file for R1 and R2, and names that do not fit the compression. It is much faster: 1 instead of 17 seconds for 900 files.
+- **Excel:** `nanobacta_summary.xlsx` contains all tables of the results, one sheet per table. It replaces the separate Excel files `ont_reads_stats.xlsx`, `assemblies_stats.xlsx` and `coverage_per_contig.xlsx`. The `.tsv` files keep their names.
+- **Folder of the tools:** the folder given with `--conda-prefix` is saved in `~/.nanobacta/config/defaults.yaml` instead of `~/.config/nanobacta/config`. A folder that an earlier version saved is taken over. See [Defaults of this computer](README.md#defaults-of-this-computer).
 - The analysis starts directly, without a separate dry run before it. `-X` still shows the planned steps.
 - **DCS filter:** a contig is removed if at least half of it is DCS. Before, every contig up to 5 kb with any match to DCS was removed. The new rule also finds contigs with several DCS copies, and keeps small plasmids that only contain a short similar region.
 - `--clean_assemblies` only controls the DCS filter. `--min_cov` and `--min_len` always apply. Before, `--clean_assemblies false` switched them off as well. Use `--clean_assemblies false --min_cov 0` to keep all contigs.
@@ -55,8 +57,9 @@ Checks the assemblies for gaps and reports their status, selects the reads by ge
 
 - `assembly_status.tsv` shows the status, the warnings and the key values of each sample, for example the genome size, the chromosome in % of it, the closed contigs and the corrections of Medaka. Samples with a problem are also listed at the end of the run.
 - A warning shows if the chromosome is not a closed circle.
+- A warning shows if a plasmid was assembled as several copies in a row, or is part of another contig. See [Plasmids with several copies](README.md#plasmids-with-several-copies).
 - `samples_for_autocycler.csv` lists the samples whose gap remains, as a sample sheet for autocycler-smk.
-- `medaka_changes.tsv` lists the regions that Medaka changed in all samples, and `medaka_summary.tsv` counts the corrections of each sample. `medaka_summary.xlsx` contains both tables.
+- `medaka_changes.tsv` lists the regions that Medaka changed in all samples, and `medaka_summary.tsv` counts the corrections of each sample.
 - `--config-file` reads the samples and all settings from a YAML file, which is checked with a schema. Options on the command line replace its values.
 - `--genome_size` and the optional column `genome_size` of the sample sheet set the genome size, for example `5m`. Without them, LRGE estimates the size of each sample from the raw reads.
 - Installation with Pixi (`pixi.toml`, `pixi.lock`).

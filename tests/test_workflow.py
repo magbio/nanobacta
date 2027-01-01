@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -207,6 +208,55 @@ class WorkflowTest(unittest.TestCase):
                 contig = (sample / "4_quality_ont_assembly/coverage_per_contig.tsv").read_text().splitlines()[1]
                 self.assertEqual(contig.split("\t")[-1], "N" if is_open else "Y")
 
+    def test_plasmid_with_several_copies(self):
+        """Needs Conda. Installs the environments flye, mapping, bamtocov and tables if they do not exist yet."""
+        chromosome, plasmid, other = self.bases(40000), self.bases(3000), self.bases(6000)
+        contigs = {
+            "contig_1": chromosome,
+            "contig_2": plasmid * 2,
+            "contig_3": other,
+            "contig_4": other[1000:4000],
+            "contig_5": chromosome[5000:8000],  # Can be a real plasmid, so it is not reported.
+        }
+        write_fastq(self.folder / "ont.fastq.gz", f"@read\n{chromosome[:10000]}\n+\n{'I' * 10000}\n")
+        folder = self.folder / self.sample_folder("s0") / "2_flye_assembly_ont" / "run_1"
+        self.write_flye_run(folder, chromosome, "Y")
+        (folder / "assembly.fasta").write_text("".join(f">{name}\n{bases}\n" for name, bases in contigs.items()))
+        with open(folder / "assembly_info.txt", "a") as handle:
+            handle.writelines(f"{name}\t{len(contigs[name])}\t50\tY\n" for name in list(contigs)[1:])
+        table = self.sample_folder("s0") / "4_quality_ont_assembly" / "assembly_status.tsv"
+        for plassembler, advice in (
+            (False, "assemble the plasmids with --assemble_plasmids true"),
+            (True, "use plasmids/s0_plasmids.fasta of Plassembler"),
+        ):
+            with self.subTest(plassembler=plassembler):
+                self.configure("nanopore", READ_QUALITY=False, LONG_READ_POLISH=False, ROTATION=False,
+                               coverage_cutoff=0, assemble_plasmids=plassembler)
+                result = snakemake(self.folder, table, "--rerun-triggers", "mtime", "--forcerun", "assembly_status",
+                                   "--use-conda", "--conda-prefix", CONDA_PREFIX)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                row = read_row(self.folder / table)
+                self.assertEqual(row["status"], "WARNING")
+                self.assertEqual(
+                    row["warnings"],
+                    "Potential plasmid error: contig_2 (6000 bp) contains the same 3000 bp about 2.0 times; "
+                    f"contig_4 (3000 bp) is also contained in contig_3. To correct it, {advice}, or use autocycler-smk",
+                )
+
+    def test_assembly_without_contigs(self):
+        """Needs Conda. Installs the environments flye, mapping, bamtocov and tables if they do not exist yet."""
+        genome = self.bases(20000)
+        write_fastq(self.folder / "ont.fastq.gz", f"@read\n{genome}\n+\n{'I' * len(genome)}\n")
+        self.write_flye_run(self.folder / self.sample_folder("s0") / "2_flye_assembly_ont" / "run_1", genome, "Y")
+        self.configure("nanopore", READ_QUALITY=False, LONG_READ_POLISH=False, ROTATION=False, coverage_cutoff=5)
+        table = self.sample_folder("s0") / "4_quality_ont_assembly" / "assembly_status.tsv"
+        result = snakemake(self.folder, table, "--rerun-triggers", "mtime", "--use-conda",
+                           "--conda-prefix", CONDA_PREFIX)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        row = read_row(self.folder / table)
+        self.assertEqual((row["status"], row["contigs"], row["contigs_removed"]), ("ISSUE", "0", "1"))
+        self.assertTrue(row["warnings"].startswith("No contig is left after the assembly filter"), row["warnings"])
+
     def sample_folder(self, name):
         return Path("results") / "2_results_per_sample" / name
 
@@ -288,8 +338,8 @@ class WorkflowTest(unittest.TestCase):
         )
         regions["s1"] = []
         result = snakemake(
-            self.folder, results / "medaka_summary.xlsx", "--use-conda", "--conda-prefix", CONDA_PREFIX,
-            "--allowed-rules", "sample_list", "collect_medaka_changes", "summarize_medaka_changes", "medaka_excel",
+            self.folder, results / "medaka_summary.tsv", "--use-conda", "--conda-prefix", CONDA_PREFIX,
+            "--allowed-rules", "sample_list", "collect_medaka_changes", "summarize_medaka_changes",
         )
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(
@@ -300,7 +350,30 @@ class WorkflowTest(unittest.TestCase):
             (self.folder / results / "medaka_summary.tsv").read_text().splitlines()[1:],
             ["s0\t3\t2\t2\t3000\t3000\t2\t1", "s1\t0\t0\t0\t0\t0\t0\t0", "s2\t1\t0\t0\t0\t0\t1\t0"],
         )
-        self.assertTrue((self.folder / results / "medaka_summary.xlsx").stat().st_size)
+
+    def test_excel_file(self):
+        """Needs Conda. Installs the environment tables if it does not exist yet."""
+        tables = ["assembly_status", "assemblies_stats", "coverage_per_contig", "ont_reads_stats",
+                  "medaka_summary", "medaka_changes", "plasmid_summary"]
+        results = Path("results") / "3_results_all_samples"
+        (self.folder / results).mkdir(parents=True)
+        for name in tables:
+            # The table of the plasmids is empty if no sample has plasmids.
+            (self.folder / results / f"{name}.tsv").write_text("" if name == "plasmid_summary" else "sample\tvalue\ns0\t1\n")
+        for settings, sheets in (
+            ({"assemble_plasmids": True}, tables[:-1]),
+            ({"READ_QUALITY": False, "LONG_READ_POLISH": False}, tables[:3]),
+        ):
+            with self.subTest(settings):
+                self.configure("nanopore", **settings)
+                excel = self.folder / results / "nanobacta_summary.xlsx"
+                excel.unlink(missing_ok=True)
+                result = snakemake(self.folder, results / excel.name, "--use-conda", "--conda-prefix", CONDA_PREFIX,
+                                   "--allowed-rules", "excel_file")
+                self.assertEqual(result.returncode, 0, result.stdout)
+                with zipfile.ZipFile(excel) as content:
+                    names = re.findall(r'<sheet name="(\w+)"', content.read("xl/workbook.xml").decode())
+                self.assertEqual(names, sheets)
 
     def bases(self, length):
         self.rng = getattr(self, "rng", random.Random(2))

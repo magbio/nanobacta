@@ -24,14 +24,10 @@ rule collect_nanoq:
         expand(rules.run_nanoq.output.stats, sample=SAMPLES),
     output:
         tsv=f"{ALL_DIR}/ont_reads_stats.tsv",
-        excel=f"{ALL_DIR}/ont_reads_stats.xlsx",
     conda:
         "../envs/tables.yaml"
     shell:
-        """
-        csvtk concat -t {input:q} -o {output.tsv:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
-        """
+        "csvtk concat -t {input:q} -o {output.tsv:q}"
 
 
 # ------------------------------------------------------------

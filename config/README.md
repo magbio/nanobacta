@@ -91,7 +91,7 @@ These settings have no effect if you run Snakemake directly. With `null`, the de
 | Setting | Default | Description | Option |
 |---|---|---|---|
 | `threads` | `null` | Number of threads. With `null`, all threads are used | `--threads` |
-| `conda_prefix` | `null` | Folder in which the tools are installed | `--conda-prefix` |
+| `conda_prefix` | `null` | Folder in which the tools are installed. With `null`, the value in `~/.nanobacta/config/defaults.yaml` is used | `--conda-prefix` |
 | `snakemake_args` | `null` | Arguments for Snakemake. They replace the default arguments | `--snakemake-args` |
 
 ### Plasmids

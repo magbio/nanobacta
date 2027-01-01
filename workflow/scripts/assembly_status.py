@@ -1,13 +1,20 @@
 """Describe an assembly in one row: whether it needs attention, why, and its most important values.
 
-OK: no problem was found. WARNING: the chromosome is not closed, or Medaka made large or clustered changes.
-ISSUE: sequence is missing or wrong.
+OK: no problem was found. WARNING: the chromosome is not closed, a plasmid is contained several times, or Medaka
+made large or clustered changes.
+ISSUE: sequence is missing or wrong, or no contig is left.
 Only the contigs of the final assembly count.
 """
 import argparse
 import csv
 import sys
+from collections import defaultdict
 
+# Limits for plasmids that are contained several times. In assemblies of known genomes, at most a third of a
+# correct plasmid was found a second time in the same plasmid, and at most 72% in another plasmid.
+MIN_SIMILARITY = 0.8  # Matching bases of an alignment
+MIN_REPEATED = 0.5  # Share of a contig that is found again in the same contig
+MIN_CONTAINED = 0.9  # Share of a contig that is found in another contig
 
 FIELDS = (
     "sample", "status", "warnings", "genome_size_bp", "assembly_bp", "contigs", "chromosome_pct", "chromosome_circular",
@@ -50,6 +57,47 @@ def describe_changes(medaka, contigs):
     }
 
 
+def covered(intervals):
+    """Return the number of bases in the intervals. Overlaps count once."""
+    bases = end = 0
+    for start, stop in sorted(intervals):
+        bases += max(0, stop - max(start, end))
+        end = max(end, stop)
+    return bases
+
+
+def describe_copies(paf, lengths, chromosome):
+    """Describe contigs that contain the same sequence several times, or that are part of another contig."""
+    within, between = defaultdict(list), defaultdict(list)
+    with open(paf) as handle:
+        for line in handle:
+            query, _, start, stop, strand, target, _, start_2, stop_2, matches, size = line.split("\t")[:11]
+            if int(matches) < MIN_SIMILARITY * int(size):
+                continue
+            here, there = (int(start), int(stop)), (int(start_2), int(stop_2))
+            if query != target:
+                between[query, target].append(here)
+                between[target, query].append(there)
+            elif strand == "+":
+                within[query] += [here, there]
+                # The distance between the two places of the longest match is the size of one copy.
+                within[query, "size"].append((here[1] - here[0], abs(there[0] - here[0])))
+    messages = []
+    for contig, length in lengths.items():
+        if covered(within[contig]) >= MIN_REPEATED * length:
+            copy = max(within[contig, "size"])[1]
+            messages.append(f"{contig} ({length} bp) contains the same {copy} bp about {length / copy:.1f} times")
+    reported = set()
+    for (contig, other), places in between.items():
+        # A plasmid can also be a real part of the chromosome.
+        if chromosome in (contig, other) or (other, contig) in reported:
+            continue
+        if covered(places) >= MIN_CONTAINED * lengths[contig]:
+            reported.add((contig, other))
+            messages.append(f"{contig} ({lengths[contig]} bp) is also contained in {other}")
+    return messages
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
@@ -58,6 +106,8 @@ def main():
     parser.add_argument("--coverage", required=True, help="Sample and mean coverage, without a header")
     parser.add_argument("--runs", required=True, help="flye_runs.tsv")
     parser.add_argument("--gaps", required=True, help="assembly_gaps.tsv")
+    parser.add_argument("--copies", required=True, help="Alignments of the contigs with each other (PAF)")
+    parser.add_argument("--plassembler", action="store_true", help="The plasmids were also assembled with Plassembler")
     parser.add_argument("--medaka", help="medaka_changes.tsv, only with long-read polishing")
     parser.add_argument("--genome-size", help="File with the genome size, if it is known")
     parser.add_argument("--read-stats", help="Statistics of the raw reads, if they were calculated")
@@ -99,6 +149,11 @@ def main():
     if chromosome and chromosome not in circular | open_ends:
         warnings.append(f"Chromosome not closed: the reads do not connect the end and the start of {chromosome}, "
                         f"the longest contig ({lengths[chromosome]} bp)")
+    copies = describe_copies(args.copies, lengths, chromosome)
+    if copies:
+        advice = (f"use plasmids/{args.sample}_plasmids.fasta of Plassembler" if args.plassembler
+                  else "assemble the plasmids with --assemble_plasmids true")
+        warnings.append(f"Potential plasmid error: {'; '.join(copies)}. To correct it, {advice}, or use autocycler-smk")
     if args.medaka:
         medaka_issues, medaka_warnings, columns = describe_changes(args.medaka, lengths)
         issues += medaka_issues
@@ -106,6 +161,8 @@ def main():
         row.update(columns)
     if issues:
         issues[0] = f"Potential structural error: {issues[0]}"
+    if not lengths:
+        issues.append("No contig is left after the assembly filter. Check the read depth, --min_cov and --min_len")
     row["status"] = "ISSUE" if issues else "WARNING" if warnings else "OK"
     row["warnings"] = "; ".join(issues + warnings) or "none"
 

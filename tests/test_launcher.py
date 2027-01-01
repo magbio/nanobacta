@@ -1,5 +1,6 @@
 """Tests of the nanobacta command. They write the configuration, but start no analysis."""
 
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,7 +77,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_failed_command_does_not_save_the_conda_prefix(self):
         self.assert_rejected("does not exist", "--conda-prefix", "elsewhere", "-l", "missing.fastq.gz")
-        self.assertFalse((self.folder / "xdg" / "nanobacta" / "config").exists())
+        self.assertIsNone(yaml.safe_load((self.folder / "home" / "defaults.yaml").read_text())["conda_prefix"])
 
     def test_genome_size(self):
         self.assertEqual(self.config("-l", self.ont, "--genome_size", "4.8Mb")["genome_size"], 4800000)
@@ -195,22 +196,59 @@ class LauncherTest(unittest.TestCase):
     def test_defaults_of_the_computer(self):
         defaults = self.folder / "home" / "defaults.yaml"
         self.assertEqual(self.config("-l", self.ont)["filesystem_delay"], 0)
-        self.assertEqual(yaml.safe_load(defaults.read_text()), {"filesystem_delay": 0})
+        self.assertEqual(yaml.safe_load(defaults.read_text()), {"filesystem_delay": 0, "conda_prefix": None})
         self.assertIn(str(defaults), call([ROOT / "bin" / "nanobacta", "--help"], self.folder).stdout)
         # The file is not changed by later runs. A settings file replaces its value.
-        defaults.write_text("filesystem_delay: 1.5\n")
+        defaults.write_text("filesystem_delay: 1.5\nconda_prefix: null\n")
         self.assertEqual(self.config("-w", "-l", self.ont)["filesystem_delay"], 1.5)
         self.assertEqual(self.config("-w", "-l", self.ont, *self.config_file("filesystem_delay: null\n"))["filesystem_delay"], 1.5)
         settings = self.config_file("filesystem_delay: 2\n")
         self.assertEqual(self.config("-w", "-l", self.ont, *settings)["filesystem_delay"], 2)
-        self.assertEqual(defaults.read_text(), "filesystem_delay: 1.5\n")
+        self.assertEqual(defaults.read_text(), "filesystem_delay: 1.5\nconda_prefix: null\n")
         for text, message in {
             "filesystem_delay: one\n": "filesystem_delay is 'one', but must be a number",
             "filesystem_delay: -1\n": "filesystem_delay is -1, but must be 0 or more",
-            "threads: 4\n": "This file can only contain: filesystem_delay",
+            "threads: 4\n": "This file can only contain: filesystem_delay, conda_prefix",
+            "conda_prefix: tools\n": "must be a full path, but it is 'tools'",
         }.items():
             defaults.write_text(text)
             self.assert_rejected(message, "-w", "-l", self.ont)
+
+    def conda_prefix(self, *arguments):
+        """Return the folder of the Conda environments in the Snakemake command that the nanobacta command shows."""
+        result = nanobacta(self.folder, "-o", "out", "-w", "-l", self.ont, *arguments)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        command = result.stdout.split("run the below command:")[1]
+        return re.search(r"--conda-prefix (\S+)", command).group(1)
+
+    def test_conda_prefix_is_saved_in_the_defaults_of_the_computer(self):
+        defaults = self.folder / "home" / "defaults.yaml"
+        standard, first, second = (str(folder.resolve()) for folder in (
+            ROOT / "condaenvs", self.folder / "first", self.folder / "second"))
+        self.assertEqual(self.conda_prefix(), standard)
+        # The option changes only its own line, and the next run uses the same folder.
+        text = defaults.read_text()
+        self.assertEqual(self.conda_prefix("--conda-prefix", "first"), first)
+        self.assertEqual(defaults.read_text(), text.replace("conda_prefix: null", f"conda_prefix: '{first}'"))
+        self.assertEqual(self.conda_prefix(), first)
+        self.assertEqual(self.conda_prefix(*self.config_file(f"conda_prefix: {second}\n")), second)
+        self.assertEqual(self.conda_prefix(), second)
+        defaults.write_text(text)
+        self.assertEqual(self.conda_prefix(), standard)
+
+    def test_conda_prefix_of_earlier_versions(self):
+        """Earlier versions saved the folder in ~/.config/nanobacta/config."""
+        defaults, old = self.folder / "home" / "defaults.yaml", self.folder / "xdg" / "nanobacta" / "config"
+        for folder in (defaults.parent, old.parent):
+            folder.mkdir(parents=True)
+        for content, expected in (("/envs/my\\ tools", "/envs/my tools"), (ROOT / "condaenvs", None)):
+            with self.subTest(content):
+                old.write_text(f"CONDAENVS={content}\n")
+                defaults.write_text("filesystem_delay: 1")  # Without a line end.
+                call([ROOT / "bin" / "nanobacta", "--help"], self.folder)
+                self.assertEqual(
+                    yaml.safe_load(defaults.read_text()), {"filesystem_delay": 1, "conda_prefix": expected}
+                )
 
     def test_wrong_config_files(self):
         result = nanobacta(self.folder, *self.config_file("use_filtlon: true\nuse_porechop: 'yes'\nthreads: 0\n"))

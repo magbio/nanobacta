@@ -30,11 +30,9 @@ Please also cite the tools that the workflow runs, see [References](#references)
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [Sample sheet](#sample-sheet)
-- [Settings file](#settings-file)
+- [Settings](#settings)
 - [Results](#results)
 - [Data interpretation](#data-interpretation)
-- [Changing the defaults](#changing-the-defaults)
-- [Selected options](#selected-options)
 - [Running Snakemake directly](#running-snakemake-directly)
 - [Full command-line help](#full-command-line-help)
 - [Testing](#testing)
@@ -57,30 +55,19 @@ Please also cite the tools that the workflow runs, see [References](#references)
 6. **Assembly filter.** Contigs that consist of the ONT control strand (DCS) to at least half of their length are removed (`--clean_assemblies`, on by default). Contigs with a mean read coverage below `--min_cov` (default 5) or shorter than `--min_len` (default 0) are always removed, also with `--clean_assemblies false`.
 7. **Plasmids** (off by default). Plassembler assembles plasmids separately, because long-read assemblers can miss small ones. It uses the raw Nanopore reads, randomly subsampled to about 100×. Filtlong prefers long reads and could remove the reads of small plasmids.
 
+[Rules](#rules) shows the single Snakemake rules as diagrams.
+
 ### Genome size and read depth<!-- omit from toc -->
 
-Nanobacta needs the genome size to select reads up to 100× depth. The size of each sample is taken from the first of these sources that gives one:
+Flye does not perform well at very high read depth. The assembly can become less accurate and takes longer, and Flye sometimes stops with the error `No disjointigs were assembled`. In tests with bacterial genomes, more than about 100× brought no benefit ([Wick 2023](https://rrwick.github.io/2023/11/06/accuracy-vs-depth-update.html), [Wick 2026](https://rrwick.github.io/2026/02/05/read_qc_testing.html)). If a sample was sequenced much more deeply, for example at 300×, downsampling therefore often gives a better Flye assembly. Nanobacta does this by default and keeps the best reads up to 100×.
+
+This selection needs the genome size. The size of each sample is taken from the first of these sources that gives one:
 
 1. the column `genome_size` of the [sample sheet](#sample-sheet)
 2. the option `--genome_size`, for example `--genome_size 5m`, `4.8m` or `5000000`
 3. an estimate with LRGE, from the overlaps between the raw reads of the sample
 
 The size that was used is saved in `2_results_per_sample/<sample>/1_quality_ont_reads/genome_size.txt`. Samples with less than 100× depth keep all reads that pass the quality filters.
-
-### Rules<!-- omit from toc -->
-
-The Snakemake rules with the default settings, drawn with [Snakevision](https://github.com/OpenOmics/snakevision). `reduce_long_reads` and the second Flye run are only needed if the first assembly has a gap. The optional rules for plasmids and Qualimap are not shown.
-
-<table>
-  <tr>
-    <th>Long reads only</th>
-    <th>Hybrid</th>
-  </tr>
-  <tr>
-    <td valign="top"><a href="misc/snakevision_long_reads.svg"><img src="misc/snakevision_long_reads.png" alt="Rules for a sample with long reads only" width="400"></a></td>
-    <td valign="top"><a href="misc/snakevision_hybrid.svg"><img src="misc/snakevision_hybrid.png" alt="Rules for a hybrid sample" width="400"></a></td>
-  </tr>
-</table>
 
 ## Installation
 
@@ -202,7 +189,7 @@ sample_04,hybrid,sample_04.fastq.gz,sample_04_R1.fastq.gz,sample_04_R2.fastq.gz,
 Before the run, Nanobacta checks the sheet and the start of each read file:
 
 - The files exist, are in FASTQ format, and their names fit their content (`.gz` only for compressed files).
-- The Nanopore column contains no Illumina reads, and the Illumina columns contain no long reads.
+- The first read of the Nanopore file has no Illumina name, and the first read of the Illumina files is not longer than 1,000 bp. This finds swapped columns. Names of other machines are accepted without an error.
 - `illumina_read1` and `illumina_read2` are different files. A warning is shown if they start with different read names, or if several samples use the same file.
 
 This takes about a second for several hundred files. It does not find files that are damaged further on, for example after an interrupted download. The first step that reads the complete file then stops with an error.
@@ -219,7 +206,79 @@ Problems:
 Columns found: [sample] [data_type] [nanopore] [illumina_read1]
 ```
 
-## Settings file
+## Settings
+
+Only the reads are required. All other settings have a default, which can be changed with options on the command line or in a settings file.
+
+### Changing the defaults<!-- omit from toc -->
+
+| Aim | Options |
+|---|---|
+| Use a known genome size | `--genome_size 5m` |
+| Keep a fixed number of bases, here 500 Mb, instead of 100× | `--filtlong_args "--min_mean_q 10 --min_length 1000 -p 95 -t 500000000"` |
+| Use all raw reads without filtering and trimming | `--read_qc false` |
+| Give Flye additional arguments, here three polishing rounds | `--flye_args "-i 3"` |
+| Skip the polishing with Medaka | `--long_read_polish false` |
+| Use the Medaka model for other basecalling settings | `--medaka_model <name or file>` |
+| Assemble plasmids | `--assemble_plasmids true --plassembler_db /path/to/plassembler_db` |
+| Keep contigs of the control strand (DCS) | `--clean_assemblies false` |
+| Keep all contigs | `--clean_assemblies false --min_cov 0` |
+| Remove contigs shorter than 1000 bp | `--min_len 1000` |
+| Wait before and after each step, for network storage | `filesystem_delay: 1` in the [defaults of this computer](#defaults-of-this-computer) |
+
+The value of an `--..._args` option replaces the default arguments of this tool, so repeat those that you want to keep.
+
+Without `--plassembler_db`, the Plassembler database is downloaded for each run. [config/README.md](config/README.md#plasmids) shows how to download it once.
+
+### Selected options<!-- omit from toc -->
+
+#### `--skip-check-sheet`<!-- omit from toc -->
+
+Does not open the read files before the run. This can save time on slow network storage, if the same sheet was already checked. The columns, sample names, data types and genome sizes are always checked.
+
+#### `--conda-prefix PATH`<!-- omit from toc -->
+
+The folder in which Snakemake installs the tools. The default is `condaenvs/` in the Nanobacta folder.
+
+- The tools are installed once and reused by all runs that use the same folder.
+- On shared systems, choose a folder with enough space.
+- Nanobacta saves the folder as `conda_prefix` in the [defaults of this computer](#defaults-of-this-computer) and uses it for the next runs.
+
+Example:
+
+```bash
+nanobacta -l reads.fastq.gz -o results --conda-prefix /scratch/$USER/nanobacta_envs
+```
+
+#### `--snakemake-args "..."`<!-- omit from toc -->
+
+Arguments for Snakemake, in quotes. They **replace** the default arguments `-k --ri --rerun-triggers mtime -p`, so repeat those that you want to keep:
+
+| Default argument | Effect |
+|---|---|
+| `-k` | Continue with the other samples if one fails |
+| `--ri` | Repeat steps that were interrupted |
+| `--rerun-triggers mtime` | Repeat a finished step only if its input files are newer |
+| `-p` | Show the commands |
+
+```bash
+# Wait longer for files on slow network storage
+nanobacta -i sample_sheet.csv -o results \
+  --snakemake-args "-k --ri --rerun-triggers mtime -p --latency-wait 60"
+
+# Use a Snakemake profile, for example for a cluster
+nanobacta -i sample_sheet.csv -o results --snakemake-args "--profile myprofile"
+```
+
+#### `-X`<!-- omit from toc -->
+
+Writes the configuration and shows the planned steps without starting the analysis. Nanobacta then prints the Snakemake command that starts it. Without `-X`, the analysis starts directly.
+
+```bash
+nanobacta -i sample_sheet.csv -o results -X
+```
+
+### Settings file<!-- omit from toc -->
 
 `--config-file` reads the samples and all other settings from a YAML file:
 
@@ -245,11 +304,14 @@ nanobacta --config-file settings.yaml
 
 ### Defaults of this computer<!-- omit from toc -->
 
-The file `~/.nanobacta/config/defaults.yaml` contains a setting that depends on the computer and not on the samples. Nanobacta creates it when the command is used for the first time, and reads and checks it at each run:
+The file `~/.nanobacta/config/defaults.yaml` contains two settings that depend on the computer and not on the samples. Nanobacta creates it when the command is used for the first time, and reads and checks it at each run:
 
 ```yaml
 filesystem_delay: 0
+conda_prefix: null
 ```
+
+`conda_prefix` is the folder in which the tools are installed, as a full path. With `null`, it is `condaenvs/` in the Nanobacta folder. You can change it in the file, or with the option [`--conda-prefix`](#--conda-prefix-path), which saves the folder here.
 
 `filesystem_delay` is the number of seconds that each step waits before and after its commands. Some network storage needs it, because the clocks differ by parts of a second. The result of a very fast step then seems to be older than its input, and Snakemake stops with a message such as:
 
@@ -257,9 +319,9 @@ filesystem_delay: 0
 Output ... has older modification time (...) than input ... (...). This could indicate a clock skew problem in your network
 ```
 
-The results of the finished steps are not affected. Set the value to `1` in the file, and repeat the command with `-w` to continue the run. If the message appears again, use a higher value. Decimals such as `0.5` are possible.
+The results of the finished steps are not affected. Set `filesystem_delay` to `1` in the file, and repeat the command with `-w` to continue the run. If the message appears again, use a higher value. Decimals such as `0.5` are possible.
 
-- The file can only contain this setting. A value in a file given with `--config-file` replaces it.
+- The file can only contain these two settings. Values in a file given with `--config-file` replace them.
 - To use another file, set the environment variable `NANOBACTA_DEFAULTS` to its path. `nanobacta --help` shows which file is used.
 
 ## Results
@@ -270,6 +332,7 @@ The main results of all samples are in `3_results_all_samples/`. Most users only
 results/
 ├── 3_results_all_samples/
 │   ├── 0_final_assembly/<sample>.fasta   Final assembly of each sample
+│   ├── nanobacta_summary.xlsx            All tables of this folder in one Excel file, one sheet per table
 │   ├── assembly_status.tsv               Start here: status, warnings and key values, one row per sample
 │   ├── assemblies_stats.tsv              Assembly statistics, one row per sample
 │   ├── coverage_per_contig.tsv           Contigs of the final assemblies, one row per contig
@@ -287,7 +350,7 @@ results/
 └── <time>_nanobacta.log                  Messages of the nanobacta command
 ```
 
-The first four tables are also saved as Excel files (`.xlsx`). `medaka_summary.xlsx` contains both Medaka tables, one per sheet.
+`nanobacta_summary.xlsx` contains the same tables as the `.tsv` files. Each sheet has the name of its table, and the first one is `assembly_status`. Tables of steps that are switched off are left out.
 
 ### Status of the assemblies: `assembly_status.tsv`<!-- omit from toc -->
 
@@ -384,9 +447,8 @@ The columns `status` and `warnings` of `assembly_status.tsv` show whether an ass
 | Status | Meaning | What to do |
 |---|---|---|
 | `OK` | No problem was found | |
-| `WARNING` | `Chromosome not closed`: the longest contig is not a closed circle, so the chromosome is probably not complete | Check `contigs`, `chromosome_pct` and `assembly_graph.gfa`. Longer or more reads can help. Some species have a linear chromosome, then the warning can be ignored |
-| `WARNING` | Medaka deleted or replaced 50 bp or more at once, or made 10 or more changes close together. These changes are in the final assembly | Check the regions in `medaka_changes.tsv` |
-| `ISSUE` | Potential structural error: sequence is probably missing or wrong at the place that is given in `warnings` | Assemble the sample again, see below |
+| `WARNING` | The assembly can be used, but one point should be checked | Read the message in `warnings` |
+| `ISSUE` | Sequence is probably missing or wrong | Assemble the sample again, see [Samples with an issue](#samples-with-an-issue) |
 
 These samples are also listed at the end of the run, for example:
 
@@ -396,106 +458,91 @@ Samples that need attention:
   WARNING sample2: Chromosome not closed: the reads do not connect the end and the start of contig_1, the longest contig (1204512 bp)
 ```
 
-`OK` does not prove that a genome is complete. For example, a small plasmid that Flye did not assemble is not noticed.
+### Warnings and issues<!-- omit from toc -->
 
-### How gaps are found<!-- omit from toc -->
+The checks need no reference genome. Only contigs of the final assembly are reported.
 
-Flye joins the two ends of a contig into a circle. It can lose a few kilobases at this point, and still reports the contig as circular. The reads across this point contain the missing sequence, so Nanobacta compares them with the assembly:
+| Status | Message | How it is detected | Script |
+|---|---|---|---|
+| `ISSUE` | `bp are missing between the end and the start` | Most reads contain 50 bp or more that the contig lacks, at most 500 bp from the point where Flye closed the circle | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
+| `ISSUE` | `bp too much at the end or the start` | Most reads lack 50 bp or more of the contig at this point | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
+| `ISSUE` | `bp are missing in` or `bp too much in` | The same, at any other place of the contig | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
+| `ISSUE` | `wrong join` | Most reads stop fitting to the contig at the same place | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
+| `ISSUE` | `Medaka inserted` | Medaka added 50 bp or more at one place. This sequence is left out | [medaka_changes.py](workflow/scripts/medaka_changes.py) |
+| `ISSUE` | `No contig is left` | The assembly filter removed all contigs | [assembly_status.py](workflow/scripts/assembly_status.py) |
+| `WARNING` | `Chromosome not closed` | The longest contig is not a closed circle | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
+| `WARNING` | `contains the same … bp about 2.0 times` | At least half of the contig is found again in the same contig | [assembly_status.py](workflow/scripts/assembly_status.py) |
+| `WARNING` | `is also contained in` | At least 90% of the contig is found in another contig, except the chromosome | [assembly_status.py](workflow/scripts/assembly_status.py) |
+| `WARNING` | `large or clustered Medaka changes` | Medaka deleted or replaced 50 bp or more at once, or made at least 10 changes close together | [medaka_changes.py](workflow/scripts/medaka_changes.py) |
 
-1. The start of each contig is moved to the opposite side, so that reads can align across its original end and start.
-2. The reads are aligned to the contigs. A gap is a place where at least half of the reads, and at least 5, differ from the assembly by 50 bp or more. Extra sequence and wrong joins are found in the same way.
-3. If there is a gap, Flye runs again with the best 80% of the reads, usually 80× instead of 100×. With other reads, Flye usually closes the circle correctly.
-4. The second assembly is used if it has fewer gaps and is not more fragmented. Then `flye_run` is `2`, and the status is `OK` if no gap is left.
+"Most reads" means at least half of the reads at this place, and at least 5. The sections below describe each check. `assembly_status.py` collects the results of all checks and writes the status and the messages.
+
+`OK` does not prove that a genome is complete. Nanobacta does not notice small plasmids that Flye did not assemble, single wrong bases, or contigs of another organism.
+
+### How gaps and wrong joins are detected<!-- omit from toc -->
+
+The first four issues in the table all come from one check: Nanobacta aligns the reads back to the Flye assembly and looks for places where many reads disagree with it in the same way.
+
+Flye joins the two ends of a contig into a circle. It can lose a few kilobases at this point, and still reports the contig as circular. The reads contain the missing sequence:
+
+1. The two halves of each contig are swapped. The original end and start then meet in the middle, and reads can align across this point:
+
+   ```text
+   Contig of Flye:    start [ A  B  C  D ] end
+   Halves swapped:          [ C  D | A  B ]       | = point where Flye closed the circle
+   Read:                      C  D xxx A  B       xxx = sequence that Flye lost
+   ```
+
+2. minimap2 aligns the reads that Flye used to these contigs. Unclear alignments (mapping quality below 20) are ignored.
+3. `find_assembly_gaps.py` looks for reads that do not agree with the contig:
+
+   | Alignment of the read | Result |
+   |---|---|
+   | The read has 50 bp or more in addition | Sequence is missing in the contig |
+   | The read lacks 50 bp or more | The contig has too much sequence |
+   | The alignment stops, although at least 500 bp of the read and of the contig follow | Wrong join, or a gap of unknown size between the end and the start |
+
+4. Differences at most 200 bp apart count as one place. Reads that align at least 500 bp on both sides without a difference agree with the contig. The place is reported if at least 5 reads disagree, and if they are at least half of all reads that agree or disagree. The message gives the numbers, for example `(100 of 100 reads)`.
+5. If a place is found, Flye runs again with the best 80% of the bases, usually 80× instead of 100×. With other reads, Flye usually closes the circle correctly.
+6. [select_flye_run.py](workflow/scripts/select_flye_run.py) uses the second assembly if it has fewer gaps, at least as many circular contigs, and a longest contig with at least 90% of the length in the first run. Then `flye_run` is `2`.
+
+The remaining gaps are listed in `assembly_gaps.tsv` of the sample.
 
 ### Closed contigs<!-- omit from toc -->
 
-The reads show whether the end and the start of a contig belong together:
+For `Chromosome not closed`, `find_assembly_gaps.py` checks whether the end and the start of a contig belong together:
 
-- **Flye reports a circle:** the contig is closed if the reads show no gap between its end and its start.
-- **Flye does not report a circle:** the contig is closed if at least 5 reads align across its end and its start without a gap. Flye sometimes does not recognise a complete circle.
+- **Flye reports a circle:** the contig is closed if there is no gap between its end and its start.
+- **Flye does not report a circle:** the contig is closed if at least 5 reads align across its end and its start without a gap.
 
-Only closed contigs are rotated to *dnaA* or *repA*. The warning is given for the longest contig only, because other contigs can be linear plasmids or fragments. `circular_contigs.tsv` lists all contigs of the sample.
+Only closed contigs are rotated to *dnaA* or *repA*. `circular_contigs.tsv` lists all contigs of the sample.
+
+`Chromosome not closed` is only given for the longest contig, because other contigs can be linear plasmids or fragments. It is not given if a gap at this point is already an issue. The chromosome is then probably not complete. Check `contigs`, `chromosome_pct` and `assembly_graph.gfa`. Longer or more reads can help. Ignore the warning for species with a linear chromosome.
+
+### Plasmids with several copies<!-- omit from toc -->
+
+Flye sometimes assembles a small plasmid as two or more copies in a row, or puts parts of it into another contig. The reads fit to such a contig, so it is not found as a gap. minimap2 therefore aligns the contigs of the final assembly with each other, and `assembly_status.py` evaluates the matches:
+
+- **Several copies:** at least half of the contig is found again in the same contig. The message gives the size of one copy, which is probably the true size of the plasmid.
+- **Part of another contig:** at least 90% of the contig is found in another contig. Matches to the chromosome are not reported, because they can be real.
+
+Nanobacta does not change these contigs. To correct a plasmid, repeat the command with `-w --assemble_plasmids true`. The finished steps are kept. Replace only the contig with the warning by the plasmid in `plasmids/<sample>_plasmids.fasta`. Keep the large plasmids of the final assembly, because they were more accurate than those of Plassembler in tests with three samples. Some plasmids really exist as two joined copies, so compare the results if the size is important.
+
+### Changes of Medaka<!-- omit from toc -->
+
+`medaka_changes.py` compares the assembly before and after Medaka. Changes with at most 100 unchanged bases between them belong to the same region.
+
+- **Insertions of 50 bp or more** are left out, and the sample gets an issue. Medaka tries to fill gaps, but often with many wrong bases. A missing block is easier to recognise than a wrong one.
+- **Other large changes, or at least 10 changes in a region,** stay in the assembly, and the sample gets a warning. Check these regions in `medaka_changes.tsv`.
 
 ### Samples with an issue<!-- omit from toc -->
 
-If a gap remains in both assemblies, Nanobacta does not fill it:
+If a gap remains in both assemblies of Flye, Nanobacta does not fill it. A contig with a gap between its end and its start is not rotated, and `circ.` is `N`. The rotation would move the gap into the contig, where it is easily missed.
 
-- A contig with a gap between its end and its start is not rotated. It does not start with *dnaA* or *repA*, and `circ.` is `N`. The rotation would move the gap into the contig, where it is easily missed.
-- Large insertions of Medaka are left out. Medaka tries to fill gaps, but often with many wrong bases. A missing block is easier to recognise than a wrong one.
-
-The file `samples_for_autocycler.csv` lists these samples. It is a sample sheet for [autocycler-smk](https://github.com/magbio/autocycler-smk), which combines the assemblies of several assemblers:
+The file `samples_for_autocycler.csv` lists all samples with an issue. It is a sample sheet for [autocycler-smk](https://github.com/magbio/autocycler-smk), which combines the assemblies of several assemblers:
 
 ```bash
 autocycler-smk -i results/3_results_all_samples/samples_for_autocycler.csv
-```
-
-## Changing the defaults
-
-| Aim | Options |
-|---|---|
-| Use a known genome size | `--genome_size 5m` |
-| Keep a fixed number of bases, here 500 Mb, instead of 100× | `--filtlong_args "--min_mean_q 10 --min_length 1000 -p 95 -t 500000000"` |
-| Use all raw reads without filtering and trimming | `--read_qc false` |
-| Give Flye additional arguments, here three polishing rounds | `--flye_args "-i 3"` |
-| Skip the polishing with Medaka | `--long_read_polish false` |
-| Use the Medaka model for other basecalling settings | `--medaka_model <name or file>` |
-| Assemble plasmids | `--assemble_plasmids true --plassembler_db /path/to/plassembler_db` |
-| Give Plassembler more reads, here 200× | `--rasusa_args "-c 200 -s 1"` |
-| Keep contigs of the control strand (DCS) | `--clean_assemblies false` |
-| Keep all contigs | `--clean_assemblies false --min_cov 0` |
-| Remove contigs shorter than 1000 bp | `--min_len 1000` |
-| Wait before and after each step, for network storage | `filesystem_delay: 1` in the [defaults of this computer](#defaults-of-this-computer) |
-
-The value of an `--..._args` option replaces the default arguments of this tool, so repeat those that you want to keep.
-
-Without `--plassembler_db`, the Plassembler database is downloaded for each run. [config/README.md](config/README.md#plasmids) shows how to download it once.
-
-## Selected options
-
-### `--skip-check-sheet`<!-- omit from toc -->
-
-Does not open the read files before the run. This can save time on slow network storage, if the same sheet was already checked. The columns, sample names, data types and genome sizes are always checked.
-
-### `--conda-prefix PATH`<!-- omit from toc -->
-
-The folder in which Snakemake installs the tools. The default is `condaenvs/` in the Nanobacta folder.
-
-- The tools are installed once and reused by all runs that use the same folder.
-- On shared systems, choose a folder with enough space.
-- Nanobacta remembers the folder in `~/.config/nanobacta/config` and uses it for the next runs.
-
-Example:
-
-```bash
-nanobacta -l reads.fastq.gz -o results --conda-prefix /scratch/$USER/nanobacta_envs
-```
-
-### `--snakemake-args "..."`<!-- omit from toc -->
-
-Arguments for Snakemake, in quotes. They **replace** the default arguments `-k --ri --rerun-triggers mtime -p`, so repeat those that you want to keep:
-
-| Default argument | Effect |
-|---|---|
-| `-k` | Continue with the other samples if one fails |
-| `--ri` | Repeat steps that were interrupted |
-| `--rerun-triggers mtime` | Repeat a finished step only if its input files are newer |
-| `-p` | Show the commands |
-
-```bash
-# Wait longer for files on slow network storage
-nanobacta -i sample_sheet.csv -o results \
-  --snakemake-args "-k --ri --rerun-triggers mtime -p --latency-wait 60"
-
-# Use a Snakemake profile, for example for a cluster
-nanobacta -i sample_sheet.csv -o results --snakemake-args "--profile myprofile"
-```
-
-### `-X`<!-- omit from toc -->
-
-Writes the configuration and shows the planned steps without starting the analysis. Nanobacta then prints the Snakemake command that starts it. Without `-X`, the analysis starts directly.
-
-```bash
-nanobacta -i sample_sheet.csv -o results -X
 ```
 
 ## Running Snakemake directly
@@ -507,6 +554,21 @@ snakemake -s /path/to/nanobacta/workflow/Snakefile --cores 16 --use-conda
 ```
 
 The settings are described in [config/README.md](config/README.md).
+
+### Rules<!-- omit from toc -->
+
+The Snakemake rules with the default settings, drawn with [Snakevision](https://github.com/OpenOmics/snakevision). `reduce_long_reads` and the second Flye run are only needed if the first assembly has a gap. The optional rules for plasmids and Qualimap are not shown.
+
+<table>
+  <tr>
+    <th>Long reads only</th>
+    <th>Hybrid</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="misc/snakevision_long_reads.svg"><img src="misc/snakevision_long_reads.png" alt="Rules for a sample with long reads only" width="400"></a></td>
+    <td valign="top"><a href="misc/snakevision_hybrid.svg"><img src="misc/snakevision_hybrid.png" alt="Rules for a hybrid sample" width="400"></a></td>
+  </tr>
+</table>
 
 ## Full command-line help
 
@@ -572,6 +634,7 @@ EXECUTION:
    -X, --do_not_run             Do not execute snakemake workflow after configuration
    -t, --threads N              Number of threads to use when executing the workflow (default: all available)
    --conda-prefix XX            Directory to store conda envs (default: condaenvs/ in the Nanobacta folder)
+                                It is saved in the Nanobacta defaults for the next runs
    --snakemake-args XXX         Snakemake arguments, in quotes. Replaces the default: '-k --ri --rerun-triggers mtime -p'
 GENERAL:
    -h, --help                   Show this help message and exit

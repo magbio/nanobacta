@@ -293,16 +293,12 @@ SNAKEMAKE_ARGS_DEFAULT="-k --ri --rerun-triggers mtime -p"
 SNAKEMAKE_ARGS="$SNAKEMAKE_ARGS_DEFAULT"
 
 # ------------------------------------------------------------
-# Conda prefix selection
+# Folder of the Conda environments
 # ------------------------------------------------------------
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nanobacta"
-CONFIG_FILE="$CONFIG_DIR/config"
-
+# Empty, unless it is given with --conda-prefix or --config-file. See load_computer_defaults for the default.
+CONDAENVS=""
 HOST_DEFAULT_CONDAENVS="${ROOTDIR}/condaenvs"
 IMAGE_DEFAULT_CONDAENVS="${NANOBACTA_IMAGE_CONDA_PREFIX:-/opt/nanobacta_envs}"
-
-SAVED_CONDAENVS=""
-CLI_CONDA_PREFIX_SET=false
 IN_IMAGE=false
 
 if [[ -n "${NANOBACTA_IN_IMAGE:-}" ]] \
@@ -318,56 +314,50 @@ fi
 # Defaults of this computer
 # ------------------------------------------------------------
 COMPUTER_DEFAULTS="${NANOBACTA_DEFAULTS:-$HOME/.nanobacta/config/defaults.yaml}"
+# Earlier versions saved the folder of the Conda environments in this file, as CONDAENVS=<folder>.
+OLD_CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/nanobacta/config"
 
-# Creates the file if it does not exist. Without it, for example if the home folder is read-only, nothing waits.
+# Adds the settings that the file does not contain yet. Settings that exist are not changed. If the file cannot be
+# written, for example because the home folder is read-only, the command works without it.
 create_computer_defaults() {
-  [[ ! -s "$COMPUTER_DEFAULTS" ]] || return 0
-  { mkdir -p "$(dirname "$COMPUTER_DEFAULTS")" && cat >"$COMPUTER_DEFAULTS"; } 2>/dev/null <<'EOF' || true
+  local folder=""
+
+  mkdir -p "$(dirname "$COMPUTER_DEFAULTS")" 2>/dev/null || return 0
+  if [[ ! -s "$COMPUTER_DEFAULTS" ]]; then
+    { cat >"$COMPUTER_DEFAULTS"; } 2>/dev/null <<'EOF' || return 0
 # Settings of Nanobacta for this computer.
 
 # Seconds to wait before and after each step. Use 1 if the results are on network storage and runs stop
 # with the message "Output ... has older modification time than input". 0 switches the waiting off.
 filesystem_delay: 0
 EOF
-}
-
-load_user_config() {
-  [[ "$IN_IMAGE" == true ]] && return 0
-  [[ -f "$CONFIG_FILE" ]] || return 0
-
-  unset CONDAENVS
-  # shellcheck disable=SC1090
-  source "$CONFIG_FILE"
-  SAVED_CONDAENVS="${CONDAENVS:-}"
-  unset CONDAENVS
-}
-
-save_user_config() {
-  [[ "$IN_IMAGE" == true ]] && return 0
-
-  mkdir -p "$CONFIG_DIR"
-  {
-    printf '# Auto-written by %s on %s\n' "$PROGNAME" "$(date -Iseconds)"
-    printf 'CONDAENVS=%q\n' "$CONDAENVS"
-  } >"$CONFIG_FILE"
-}
-
-select_conda_prefix() {
-  if [[ "${CLI_CONDA_PREFIX_SET}" == true ]]; then
+  fi
+  # The image contains the tools, so it does not need their folder.
+  if [[ "$IN_IMAGE" == true ]] || grep -q '^conda_prefix[[:space:]]*:' "$COMPUTER_DEFAULTS"; then
     return 0
   fi
-
-  if [[ "$IN_IMAGE" == true ]]; then
-    CONDAENVS="$IMAGE_DEFAULT_CONDAENVS"
-  elif [[ -n "${SAVED_CONDAENVS:-}" ]]; then
-    CONDAENVS="$SAVED_CONDAENVS"
-  else
-    CONDAENVS="$HOST_DEFAULT_CONDAENVS"
+  if [[ -f "$OLD_CONFIG_FILE" ]]; then
+    # shellcheck disable=SC1090
+    folder="$(source "$OLD_CONFIG_FILE" && printf '%s' "$CONDAENVS")" || folder=""
+    [[ ! "$folder" -ef "$HOST_DEFAULT_CONDAENVS" ]] || folder=""
   fi
+  { cat >>"$COMPUTER_DEFAULTS"; } 2>/dev/null <<EOF || return 0
+
+# Folder in which the tools are installed. The option --conda-prefix changes this line.
+# With null, it is the folder condaenvs of Nanobacta.
+conda_prefix: $([[ -n "$folder" ]] && yaml_quote "$folder" || printf 'null')
+EOF
 }
 
-load_user_config
-select_conda_prefix
+# Saves the folder given with --conda-prefix for the next runs. The rest of the file stays as it is.
+save_conda_prefix() {
+  local text
+
+  text="$(LINE="conda_prefix: $(yaml_quote "$CONDAENVS")" \
+    awk '/^conda_prefix[[:space:]]*:/ {$0 = ENVIRON["LINE"]} {print}' "$COMPUTER_DEFAULTS")" || return 1
+  { printf '%s\n' "$text" >"$COMPUTER_DEFAULTS"; } 2>/dev/null
+}
+
 create_computer_defaults
 
 # ------------------------------------------------------------
@@ -442,7 +432,8 @@ usage() {
   msg_ns "${BOLD}EXECUTION:${NOFORMAT}"
   msg_ns "   -X, --do_not_run             Do not execute snakemake workflow after configuration"
   msg_ns "   -t, --threads N              Number of threads to use when executing the workflow (default: $THREADS)"
-  msg_ns "   --conda-prefix XX            Directory to store conda envs (default: $CONDAENVS)"
+  msg_ns "   --conda-prefix XX            Directory to store conda envs (default: condaenvs/ in the Nanobacta folder)"
+  msg_ns "                                It is saved in the Nanobacta defaults for the next runs"
   msg_ns "   --snakemake-args XXX         Snakemake arguments, in quotes. Replaces the default: '$SNAKEMAKE_ARGS_DEFAULT'"
   msg_ns "${BOLD}GENERAL:${NOFORMAT}"
   msg_ns "   -h, --help                   Show this help message and exit"
@@ -605,20 +596,34 @@ load_config_file() {
 
   CONFIG_SAMPLES="$SAMPLETABLE_INPUT"
   OUTDIR="$(remove_trailing_slash "$OUTDIR")"
-  [[ "$settings" != *CONDAENVS=* ]] || CLI_CONDA_PREFIX_SET=true
 }
 
-# Reads and checks the defaults of this computer. A value in --config-file replaces them.
+# Reads and checks the defaults of this computer. Values of the command line or --config-file replace them.
 load_computer_defaults() {
-  local settings
+  local delay="$FILESYSTEM_DELAY" folder="$CONDAENVS" settings
 
-  if [[ -z "$FILESYSTEM_DELAY" && -s "$COMPUTER_DEFAULTS" ]]; then
-    settings="$("$(snakemake_python)" -B "$RULESDIR/scripts/read_config.py" "$COMPUTER_DEFAULTS" filesystem_delay)" || exit 1
+  CONDAENVS=""
+  if [[ -s "$COMPUTER_DEFAULTS" ]]; then
+    settings="$("$(snakemake_python)" -B "$RULESDIR/scripts/read_config.py" "$COMPUTER_DEFAULTS" filesystem_delay conda_prefix)" || exit 1
     eval "$settings"
     msg "Loaded the defaults of this computer from $COMPUTER_DEFAULTS"
   fi
-  FILESYSTEM_DELAY="${FILESYSTEM_DELAY:-0}"
+  FILESYSTEM_DELAY="${delay:-${FILESYSTEM_DELAY:-0}}"
   [[ "$FILESYSTEM_DELAY" == 0 ]] || msg "Each step waits $FILESYSTEM_DELAY s before and after its commands"
+
+  if [[ -n "$folder" ]]; then
+    CONDAENVS="$folder"
+  elif [[ "$IN_IMAGE" == true ]]; then
+    CONDAENVS="$IMAGE_DEFAULT_CONDAENVS"
+  elif [[ -z "$CONDAENVS" ]]; then
+    CONDAENVS="$HOST_DEFAULT_CONDAENVS"
+  elif [[ "$CONDAENVS" != /* ]]; then
+    die "conda_prefix in $COMPUTER_DEFAULTS must be a full path, but it is '$CONDAENVS'"
+  fi
+  check_conda_prefix
+  if [[ -n "$folder" && "$IN_IMAGE" != true ]]; then
+    save_conda_prefix || warn "The folder of the Conda environments could not be saved in $COMPUTER_DEFAULTS"
+  fi
 }
 
 parse_params() {
@@ -925,7 +930,6 @@ parse_params() {
           die "Please provide a value for --conda-prefix"
         fi
         CONDAENVS="$(remove_trailing_slash "$2")"
-        CLI_CONDA_PREFIX_SET=true
         shift 2
         ;;
 
@@ -1041,14 +1045,6 @@ if [[ -n "$PLASSEMBLER_DB" ]]; then
 fi
 
 # ------------------------------------------------------------
-# Read Conda Prefix from config
-# ------------------------------------------------------------
-
-if [[ "$IN_IMAGE" != true && -f "$CONFIG_FILE" ]]; then
-  msg "Loaded saved conda prefix from $CONFIG_FILE"
-fi
-
-# ------------------------------------------------------------
 # Start script / logging
 # ------------------------------------------------------------
 if [[ "$PRINT_LOG" != true ]]; then
@@ -1061,10 +1057,6 @@ display_command "$@" || true
 
 check_dep
 load_computer_defaults
-
-select_conda_prefix
-check_conda_prefix
-save_user_config || warn "Could not save user config to $CONFIG_FILE"
 
 # ------------------------------------------------------------
 # Check the input

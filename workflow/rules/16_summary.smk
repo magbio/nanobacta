@@ -67,14 +67,10 @@ rule collect_contig_tables:
         expand(rules.contig_table.output.table, sample=SAMPLES),
     output:
         tsv=f"{ALL_DIR}/coverage_per_contig.tsv",
-        excel=f"{ALL_DIR}/coverage_per_contig.xlsx",
     conda:
         "../envs/tables.yaml"
     shell:
-        """
-        csvtk concat -t {input:q} -o {output.tsv:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
-        """
+        "csvtk concat -t {input:q} -o {output.tsv:q}"
 
 
 # ------------------------------------------------------------
@@ -110,6 +106,22 @@ rule fasta_stats:
 # ------------------------------------------------------------
 # One row per sample: status, warnings and the most important values
 # ------------------------------------------------------------
+# Aligns the contigs with each other and with themselves. Flye can assemble a small plasmid as two or more
+# copies in a row. Such a contig matches itself at another position.
+rule compare_contigs:
+    input:
+        fasta=rules.final_assembly.output.fasta,
+    output:
+        paf=temp(f"{QUALITY_DIR}/compared_contigs.paf"),
+    log:
+        f"{QUALITY_DIR}/compare_contigs.log",
+    conda:
+        "../envs/mapping.yaml"
+    threads: 2
+    shell:
+        "minimap2 -c -D -P -k 19 -w 10 -m 100 -t {threads} {input.fasta:q} {input.fasta:q} > {output.paf:q} 2> {log:q}"
+
+
 # The genome size and the read statistics are included if they are known or needed for the workflow anyway.
 rule assembly_status:
     input:
@@ -117,6 +129,7 @@ rule assembly_status:
         coverage=rules.calculate_coverage.output.sample,
         runs=rules.select_flye_run.output.runs,
         gaps=rules.select_flye_run.output.gaps,
+        copies=rules.compare_contigs.output.paf,
         medaka=(
             rules.check_medaka_changes.output.table
             if config["LONG_READ_POLISH"]
@@ -140,10 +153,12 @@ rule assembly_status:
         medaka=lambda wildcards, input: option("--medaka", input.medaka),
         genome_size=lambda wildcards, input: option("--genome-size", input.genome_size),
         read_stats=lambda wildcards, input: option("--read-stats", input.read_stats),
+        plassembler="--plassembler" if config["assemble_plasmids"] else "",
     shell:
         "python {input.script:q} --sample {wildcards.sample:q} --nanopore {params.nanopore:q} "
         "--contigs {input.contigs:q} --coverage {input.coverage:q} --runs {input.runs:q} --gaps {input.gaps:q} "
-        "{params.medaka:q} {params.genome_size:q} {params.read_stats:q} > {output.table:q} 2> {log:q}"
+        "--copies {input.copies:q} {params.plassembler} {params.medaka:q} {params.genome_size:q} "
+        "{params.read_stats:q} > {output.table:q} 2> {log:q}"
 
 
 rule collect_assembly_status:
@@ -151,14 +166,10 @@ rule collect_assembly_status:
         expand(rules.assembly_status.output.table, sample=SAMPLES),
     output:
         tsv=f"{ALL_DIR}/assembly_status.tsv",
-        excel=f"{ALL_DIR}/assembly_status.xlsx",
     conda:
         "../envs/tables.yaml"
     shell:
-        """
-        csvtk concat -t {input:q} -o {output.tsv:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
-        """
+        "csvtk concat -t {input:q} -o {output.tsv:q}"
 
 
 # Sample sheet to assemble the samples with an issue again with autocycler-smk.
@@ -184,7 +195,6 @@ rule join_fasta_stats_with_coverage:
         coverage=rules.collect_coverage_per_sample.output.table,
     output:
         tsv=f"{ALL_DIR}/assemblies_stats.tsv",
-        excel=f"{ALL_DIR}/assemblies_stats.xlsx",
     conda:
         "../envs/tables.yaml"
     params:
@@ -195,7 +205,6 @@ rule join_fasta_stats_with_coverage:
             | csvtk replace -t -f file -p '\.fasta$' -r '' \
             | csvtk rename -t -f file -n sample \
             | csvtk join -t --left-join -f sample - {input.coverage:q} -o {output.tsv:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
         """
 
 
@@ -256,13 +265,26 @@ rule summarize_medaka_changes:
         """
 
 
-# The Excel file has a sheet for each of the two tables.
-rule medaka_excel:
+# ------------------------------------------------------------
+# One Excel file with all tables. Each sheet has the name of its table
+# ------------------------------------------------------------
+rule excel_file:
     input:
-        rules.summarize_medaka_changes.output.table,
-        rules.collect_medaka_changes.output.table,
+        rules.collect_assembly_status.output.tsv,
+        rules.join_fasta_stats_with_coverage.output.tsv,
+        rules.collect_contig_tables.output.tsv,
+        rules.collect_nanoq.output.tsv if config["READ_QUALITY"] else [],
+        (
+            [
+                rules.summarize_medaka_changes.output.table,
+                rules.collect_medaka_changes.output.table,
+            ]
+            if config["LONG_READ_POLISH"]
+            else []
+        ),
+        rules.summary_plassembler.output.table if config["assemble_plasmids"] else [],
     output:
-        excel=f"{ALL_DIR}/medaka_summary.xlsx",
+        excel=f"{ALL_DIR}/nanobacta_summary.xlsx",
     conda:
         "../envs/tables.yaml"
     shell:
@@ -274,5 +296,4 @@ TARGETS += rules.collect_contig_tables.output
 TARGETS += rules.collect_assembly_status.output
 TARGETS += rules.join_fasta_stats_with_coverage.output
 TARGETS += rules.samples_for_autocycler.output
-if config["LONG_READ_POLISH"]:
-    TARGETS += rules.medaka_excel.output
+TARGETS += rules.excel_file.output

@@ -89,6 +89,8 @@ def main(path, *allowed):
             continue
         if name in ("samples", "plassembler_db"):
             value = find(value, os.path.dirname(os.path.abspath(path)))
+        elif name == "conda_prefix":
+            value = os.path.expanduser(value)
         print(f"{VARIABLES.get(name, name.upper())}={shlex.quote(str(value))}")
 
 

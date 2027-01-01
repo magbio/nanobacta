@@ -14,6 +14,7 @@ Checks the assemblies for gaps and reports their status, selects the reads by ge
 - Medaka sometimes adds a large block of wrong sequence where Flye lost a piece of the genome. Nanobacta no longer accepts insertions of 50 bp or more from Medaka, and reports the place as an issue instead. Smaller corrections are still used.
 - A contig with a gap between its end and its start is no longer rotated or reported as circular.
 - A complete circle that Flye reports as not circular is now rotated and reported as circular, if the reads connect its end and its start.
+- On network storage, runs could stop with the message "Output ... has older modification time than input". With the new setting `filesystem_delay: 1`, each step waits one second before and after its commands. It is set for each computer in the file `~/.nanobacta/config/defaults.yaml`, which Nanobacta creates. The default is 0. See [Defaults of this computer](README.md#defaults-of-this-computer).
 - Polypolish ran one round more than needed with the default setting. Its result was correct.
 - The short reads were trimmed with an example adapter sequence instead of the real one. fastp now detects the adapters itself.
 - `--use_qualimap true` had no effect for a single sample.

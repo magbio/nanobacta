@@ -45,6 +45,10 @@ qualimap_args: "--java-mem-size=5G"
 plassembler_db: null
 plassembler_args: ""
 
+# Seconds to wait before and after each step, if the clocks of network storage differ. With null, nanobacta
+# reads the value from ~/.nanobacta/config/defaults.yaml, and Snakemake alone does not wait
+filesystem_delay: null
+
 # Options of the nanobacta command. Ignored if you run Snakemake directly
 threads: null
 conda_prefix: null

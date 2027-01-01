@@ -9,15 +9,13 @@
 rule medaka_model:
     output:
         name=f"{ALL_DIR}/versions/medaka_model.txt",
-    log:
-        f"{ALL_DIR}/logs/medaka_model.log",
     conda:
         "../envs/medaka.yaml"
     params:
         model=config["medaka_model"],
     shell:
         """
-        medaka tools download_models --models {params.model:q} &> {log:q}
+        medaka tools download_models --models {params.model:q}
         echo {params.model:q} > {output.name:q}
         """
 

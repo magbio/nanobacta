@@ -284,6 +284,7 @@ USE_QUALIMAP="False"
 QUALIMAP_ARGS="--java-mem-size=5G"
 PLASSEMBLER_DB=""
 PLASSEMBLER_ARGS=""
+FILESYSTEM_DELAY="" # Read from the defaults of this computer, see load_computer_defaults.
 
 THREADS="$(nproc)"
 
@@ -312,6 +313,23 @@ if [[ -n "${NANOBACTA_IN_IMAGE:-}" ]] \
   || [[ -d "/.singularity.d" ]]; then
   IN_IMAGE=true
 fi
+
+# ------------------------------------------------------------
+# Defaults of this computer
+# ------------------------------------------------------------
+COMPUTER_DEFAULTS="${NANOBACTA_DEFAULTS:-$HOME/.nanobacta/config/defaults.yaml}"
+
+# Creates the file if it does not exist. Without it, for example if the home folder is read-only, nothing waits.
+create_computer_defaults() {
+  [[ ! -s "$COMPUTER_DEFAULTS" ]] || return 0
+  { mkdir -p "$(dirname "$COMPUTER_DEFAULTS")" && cat >"$COMPUTER_DEFAULTS"; } 2>/dev/null <<'EOF' || true
+# Settings of Nanobacta for this computer.
+
+# Seconds to wait before and after each step. Use 1 if the results are on network storage and runs stop
+# with the message "Output ... has older modification time than input". 0 switches the waiting off.
+filesystem_delay: 0
+EOF
+}
 
 load_user_config() {
   [[ "$IN_IMAGE" == true ]] && return 0
@@ -350,6 +368,7 @@ select_conda_prefix() {
 
 load_user_config
 select_conda_prefix
+create_computer_defaults
 
 # ------------------------------------------------------------
 # Usage
@@ -357,6 +376,7 @@ select_conda_prefix
 usage() {
   msg_ns ""
   msg_ns "${ORANGE}Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes${NOFORMAT}"
+  msg_ns "${PURPLE_BOLD}Nanobacta defaults (filesystem_delay) are read from: ${COMPUTER_DEFAULTS}${NOFORMAT}"
   msg_ns "------------------------------------------------------------------------------"
   msg_ns "Version    : $VERSION"
   msg_ns "Author     : $AUTHOR <$EMAIL>"
@@ -586,6 +606,19 @@ load_config_file() {
   CONFIG_SAMPLES="$SAMPLETABLE_INPUT"
   OUTDIR="$(remove_trailing_slash "$OUTDIR")"
   [[ "$settings" != *CONDAENVS=* ]] || CLI_CONDA_PREFIX_SET=true
+}
+
+# Reads and checks the defaults of this computer. A value in --config-file replaces them.
+load_computer_defaults() {
+  local settings
+
+  if [[ -z "$FILESYSTEM_DELAY" && -s "$COMPUTER_DEFAULTS" ]]; then
+    settings="$("$(snakemake_python)" -B "$RULESDIR/scripts/read_config.py" "$COMPUTER_DEFAULTS" filesystem_delay)" || exit 1
+    eval "$settings"
+    msg "Loaded the defaults of this computer from $COMPUTER_DEFAULTS"
+  fi
+  FILESYSTEM_DELAY="${FILESYSTEM_DELAY:-0}"
+  [[ "$FILESYSTEM_DELAY" == 0 ]] || msg "Each step waits $FILESYSTEM_DELAY s before and after its commands"
 }
 
 parse_params() {
@@ -1027,7 +1060,7 @@ msg "$WELCOMEMSG" || true
 display_command "$@" || true
 
 check_dep
-
+load_computer_defaults
 
 select_conda_prefix
 check_conda_prefix
@@ -1141,6 +1174,9 @@ qualimap_args:             $(yaml_quote "$QUALIMAP_ARGS")
 # Plasmid assembly. The database is downloaded for the run if plassembler_db is null
 plassembler_db:            $([[ -n "$PLASSEMBLER_DB" ]] && yaml_quote "$PLASSEMBLER_DB" || printf 'null')
 plassembler_args:          $(yaml_quote "$PLASSEMBLER_ARGS")
+
+# Seconds to wait before and after each step, for network storage
+filesystem_delay:          ${FILESYSTEM_DELAY}
 EOF
 
 if [[ -s "$OUTDIR/config.yaml" ]]; then

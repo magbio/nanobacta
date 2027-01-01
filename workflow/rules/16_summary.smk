@@ -4,12 +4,10 @@
 rule sample_list:
     output:
         table=f"{ALL_DIR}/sample_names.txt",
-    log:
-        f"{ALL_DIR}/logs/sample_list.log",
     params:
         samples=list(SAMPLES),
     shell:
-        r"printf '%s\n' Sample {params.samples:q} > {output.table:q} 2> {log:q}"
+        r"printf '%s\n' Sample {params.samples:q} > {output.table:q}"
 
 
 # ------------------------------------------------------------
@@ -70,14 +68,12 @@ rule collect_contig_tables:
     output:
         tsv=f"{ALL_DIR}/coverage_per_contig.tsv",
         excel=f"{ALL_DIR}/coverage_per_contig.xlsx",
-    log:
-        f"{ALL_DIR}/logs/collect_contig_tables.log",
     conda:
         "../envs/tables.yaml"
     shell:
         """
-        csvtk concat -t {input:q} -o {output.tsv:q} 2> {log:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q} 2>> {log:q}
+        csvtk concat -t {input:q} -o {output.tsv:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
         """
 
 
@@ -89,14 +85,12 @@ rule collect_coverage_per_sample:
         expand(rules.calculate_coverage.output.sample, sample=SAMPLES),
     output:
         table=temp(f"{ALL_DIR}/coverage_per_sample.tsv"),
-    log:
-        f"{ALL_DIR}/logs/collect_coverage_per_sample.log",
     shell:
         r"""
         {{
             printf 'sample\tmean_coverage\n'
             cat {input:q}
-        }} > {output.table:q} 2> {log:q}
+        }} > {output.table:q}
         """
 
 
@@ -105,14 +99,12 @@ rule fasta_stats:
         expand(rules.final_assembly.output.fasta, sample=SAMPLES),
     output:
         table=temp(f"{ALL_DIR}/assemblies_stats.tab"),
-    log:
-        f"{ALL_DIR}/logs/fasta_stats.log",
     conda:
         "../envs/tables.yaml"
     threads: 2
     shell:
-        "seqkit stats --all --basename --skip-err --tabular --threads {threads} {input:q} "
-        "--out-file {output.table:q} 2> {log:q}"
+        "seqkit stats --quiet --all --basename --skip-err --tabular --threads {threads} {input:q} "
+        "--out-file {output.table:q}"
 
 
 # ------------------------------------------------------------
@@ -160,14 +152,12 @@ rule collect_assembly_status:
     output:
         tsv=f"{ALL_DIR}/assembly_status.tsv",
         excel=f"{ALL_DIR}/assembly_status.xlsx",
-    log:
-        f"{ALL_DIR}/logs/collect_assembly_status.log",
     conda:
         "../envs/tables.yaml"
     shell:
         """
-        csvtk concat -t {input:q} -o {output.tsv:q} 2> {log:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q} 2>> {log:q}
+        csvtk concat -t {input:q} -o {output.tsv:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
         """
 
 
@@ -177,17 +167,13 @@ rule samples_for_autocycler:
         status=rules.collect_assembly_status.output.tsv,
     output:
         csv=f"{ALL_DIR}/samples_for_autocycler.csv",
-    log:
-        f"{ALL_DIR}/logs/samples_for_autocycler.log",
     conda:
         "../envs/tables.yaml"
     shell:
         """
-        {{
-            csvtk grep -t -f status -p ISSUE {input.status:q} \
-                | csvtk cut -t -f sample,nanopore \
-                | csvtk tab2csv -o {output.csv:q}
-        }} 2> {log:q}
+        csvtk grep -t -f status -p ISSUE {input.status:q} \
+            | csvtk cut -t -f sample,nanopore \
+            | csvtk tab2csv -o {output.csv:q}
         """
 
 
@@ -199,21 +185,17 @@ rule join_fasta_stats_with_coverage:
     output:
         tsv=f"{ALL_DIR}/assemblies_stats.tsv",
         excel=f"{ALL_DIR}/assemblies_stats.xlsx",
-    log:
-        f"{ALL_DIR}/logs/join_fasta_stats_with_coverage.log",
     conda:
         "../envs/tables.yaml"
     params:
         columns="file,num_seqs,sum_len,min_len,avg_len,max_len,sum_gap,N50,GC(%)",
     shell:
         r"""
-        {{
-            csvtk cut -t -f {params.columns:q} {input.stats:q} \
-                | csvtk replace -t -f file -p '\.fasta$' -r '' \
-                | csvtk rename -t -f file -n sample \
-                | csvtk join -t --left-join -f sample - {input.coverage:q} -o {output.tsv:q}
-            csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
-        }} 2> {log:q}
+        csvtk cut -t -f {params.columns:q} {input.stats:q} \
+            | csvtk replace -t -f file -p '\.fasta$' -r '' \
+            | csvtk rename -t -f file -n sample \
+            | csvtk join -t --left-join -f sample - {input.coverage:q} -o {output.tsv:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
         """
 
 
@@ -228,8 +210,6 @@ rule collect_medaka_changes:
         changes=expand(rules.check_medaka_changes.output.table, sample=SAMPLES),
     output:
         table=f"{ALL_DIR}/medaka_changes.tsv",
-    log:
-        f"{ALL_DIR}/logs/collect_medaka_changes.log",
     params:
         samples=" ".join(SAMPLES),
     shell:
@@ -239,7 +219,7 @@ rule collect_medaka_changes:
             NR == FNR {{final[$1, $2]; next}}
             FNR == 1 {{if (++file == 1) print "sample", $0; next}}
             (name[file], $1) in final {{print name[file], $0}}' \
-            {input.contigs:q} {input.changes:q} > {output.table:q} 2> {log:q}
+            {input.contigs:q} {input.changes:q} > {output.table:q}
         """
 
 
@@ -250,8 +230,6 @@ rule summarize_medaka_changes:
         changes=rules.collect_medaka_changes.output.table,
     output:
         table=f"{ALL_DIR}/medaka_summary.tsv",
-    log:
-        f"{ALL_DIR}/logs/summarize_medaka_changes.log",
     shell:
         r"""
         awk -F '\t' -v OFS='\t' '
@@ -274,7 +252,7 @@ rule summarize_medaka_changes:
                     print s, substitutions[s] + 0, insertions[s] + 0, deletions[s] + 0, largest[s] + 0, \
                         left_out[s] + 0, regions[s] + 0, warnings[s] + 0
                 }}
-            }}' {input.samples:q} {input.changes:q} > {output.table:q} 2> {log:q}
+            }}' {input.samples:q} {input.changes:q} > {output.table:q}
         """
 
 
@@ -285,12 +263,10 @@ rule medaka_excel:
         rules.collect_medaka_changes.output.table,
     output:
         excel=f"{ALL_DIR}/medaka_summary.xlsx",
-    log:
-        f"{ALL_DIR}/logs/medaka_excel.log",
     conda:
         "../envs/tables.yaml"
     shell:
-        "csvtk csv2xlsx -t --format-numbers {input:q} -o {output.excel:q} 2> {log:q}"
+        "csvtk csv2xlsx -t --format-numbers {input:q} -o {output.excel:q}"
 
 
 TARGETS += rules.sample_list.output

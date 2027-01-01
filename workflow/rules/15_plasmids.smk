@@ -5,12 +5,10 @@
 rule plassembler_download:
     output:
         db=temp(directory(f"{RESULTS}/plassembler-db")),
-    log:
-        f"{ALL_DIR}/logs/plassembler_download.log",
     conda:
         "../envs/plassembler.yaml"
     shell:
-        "plassembler download --force --database {output.db:q} &> {log:q}"
+        "plassembler download --force --database {output.db:q}"
 
 
 # Filtlong prefers long reads and can remove the reads of small plasmids. Plassembler therefore uses
@@ -84,12 +82,10 @@ rule summary_plassembler:
         expand(rules.add_sample_name_to_plassembler.output.table, sample=SAMPLES),
     output:
         table=f"{ALL_DIR}/plasmid_summary.tsv",
-    log:
-        f"{ALL_DIR}/logs/summary_plassembler.log",
     conda:
         "../envs/tables.yaml"
     shell:
-        "csvtk concat -t {input:q} -o {output.table:q} 2> {log:q}"
+        "csvtk concat -t {input:q} -o {output.table:q}"
 
 
 if config["assemble_plasmids"]:

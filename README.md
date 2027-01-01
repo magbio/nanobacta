@@ -243,6 +243,25 @@ nanobacta --config-file settings.yaml
 - The file is checked with a [schema](workflow/schemas/config.schema.yaml) before the run. Unknown names and wrong values are listed together.
 - The `config.yaml` in the output folder of a run can be used again in this way.
 
+### Defaults of this computer<!-- omit from toc -->
+
+The file `~/.nanobacta/config/defaults.yaml` contains a setting that depends on the computer and not on the samples. Nanobacta creates it when the command is used for the first time, and reads and checks it at each run:
+
+```yaml
+filesystem_delay: 0
+```
+
+`filesystem_delay` is the number of seconds that each step waits before and after its commands. Some network storage needs it, because the clocks differ by parts of a second. The result of a very fast step then seems to be older than its input, and Snakemake stops with a message such as:
+
+```text
+Output ... has older modification time (...) than input ... (...). This could indicate a clock skew problem in your network
+```
+
+The results of the finished steps are not affected. Set the value to `1` in the file, and repeat the command with `-w` to continue the run. If the message appears again, use a higher value. Decimals such as `0.5` are possible.
+
+- The file can only contain this setting. A value in a file given with `--config-file` replaces it.
+- To use another file, set the environment variable `NANOBACTA_DEFAULTS` to its path. `nanobacta --help` shows which file is used.
+
 ## Results
 
 The main results of all samples are in `3_results_all_samples/`. Most users only need this folder:
@@ -425,6 +444,7 @@ autocycler-smk -i results/3_results_all_samples/samples_for_autocycler.csv
 | Keep contigs of the control strand (DCS) | `--clean_assemblies false` |
 | Keep all contigs | `--clean_assemblies false --min_cov 0` |
 | Remove contigs shorter than 1000 bp | `--min_len 1000` |
+| Wait before and after each step, for network storage | `filesystem_delay: 1` in the [defaults of this computer](#defaults-of-this-computer) |
 
 The value of an `--..._args` option replaces the default arguments of this tool, so repeat those that you want to keep.
 
@@ -492,6 +512,7 @@ The settings are described in [config/README.md](config/README.md).
 
 ```text
 Nanobacta: Assemble Oxford Nanopore sequencing data of bacterial genomes
+Nanobacta defaults (filesystem_delay) are read from: ~/.nanobacta/config/defaults.yaml
 ------------------------------------------------------------------------------
 Version    : 0.4.0
 Author     : Mostafa Abdel-Glil <mostafa.abdelglil@fli.de>

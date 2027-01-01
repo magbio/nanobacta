@@ -18,7 +18,8 @@ def write_fastq(path, text="@read\nACGT\n+\nFFFF\n"):
 
 
 def call(command, folder):
-    environment = {**os.environ, "XDG_CONFIG_HOME": str(Path(folder) / "xdg")}
+    settings = {"XDG_CONFIG_HOME": str(Path(folder) / "xdg"), "NANOBACTA_DEFAULTS": str(Path(folder) / "home/defaults.yaml")}
+    environment = {**os.environ, **settings}
     return subprocess.run(
         [str(part) for part in command],
         cwd=folder,

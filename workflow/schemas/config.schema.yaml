@@ -107,6 +107,12 @@ properties:
     type: string
     default: ""
 
+  filesystem_delay:
+    type: [number, "null"]
+    minimum: 0
+    default: null
+    description: Seconds to wait before and after each job, for network storage.
+
   # Options of the nanobacta command. The workflow itself does not use them.
   threads:
     type: [integer, "null"]

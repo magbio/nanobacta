@@ -76,6 +76,14 @@ The last column shows the matching option of the `nanobacta` command.
 | `use_qualimap` | `false` | Qualimap reports | `--use_qualimap` |
 | `qualimap_args` | `--java-mem-size=5G` | Qualimap arguments | `--qualimap_args` |
 
+### Network storage
+
+| Setting | Default | Description |
+|---|---|---|
+| `filesystem_delay` | `null` | Seconds to wait before and after each step, for example `1` or `0.5`. Needed if the clocks of network storage differ |
+
+This setting has no option. With `null`, the `nanobacta` command reads the value from `~/.nanobacta/config/defaults.yaml`, so that each computer can have its own value. If you run Snakemake directly, `null` means no waiting. See [Defaults of this computer](../README.md#defaults-of-this-computer).
+
 ### Options of the nanobacta command
 
 These settings have no effect if you run Snakemake directly. With `null`, the default of the command is used.

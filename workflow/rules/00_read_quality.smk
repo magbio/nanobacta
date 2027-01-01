@@ -25,14 +25,12 @@ rule collect_nanoq:
     output:
         tsv=f"{ALL_DIR}/ont_reads_stats.tsv",
         excel=f"{ALL_DIR}/ont_reads_stats.xlsx",
-    log:
-        f"{ALL_DIR}/logs/collect_nanoq.log",
     conda:
         "../envs/tables.yaml"
     shell:
         """
-        csvtk concat -t {input:q} -o {output.tsv:q} 2> {log:q}
-        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q} 2>> {log:q}
+        csvtk concat -t {input:q} -o {output.tsv:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q}
         """
 
 

@@ -11,6 +11,18 @@ from snakemake.utils import validate
 # Checks the settings and fills in the default of each setting that is not given.
 validate(config, "../schemas/config.schema.yaml")
 
+# The clocks of network storage can differ by parts of a second. The result of a fast step then seems to
+# be older than its input, and Snakemake stops. All steps therefore wait a moment before and after their
+# commands. The prefix replaces the one of Snakemake, so the strict mode of Bash has to be repeated.
+# The suffix keeps the exit status of the commands.
+if config["filesystem_delay"]:
+    shell.prefix(f"set -euo pipefail; sleep {config['filesystem_delay']}; ")
+    shell.suffix(
+        "\njob_status=$?\n"
+        'if (( job_status != 0 )); then exit "$job_status"; fi\n'
+        f"sleep {config['filesystem_delay']}"
+    )
+
 
 def import_script(name):
     """Import a module from workflow/scripts.

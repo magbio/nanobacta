@@ -47,8 +47,8 @@ def describe(error, names):
     return [f"{name}: {error.message}"]
 
 
-def read_config(path):
-    """Return the settings of the file and its problems."""
+def read_config(path, allowed=()):
+    """Return the settings of the file and its problems. Without allowed, all settings are accepted."""
     try:
         settings = yaml.safe_load(Path(path).read_text(encoding="utf-8-sig"))
     except OSError as error:
@@ -60,6 +60,8 @@ def read_config(path):
     if not isinstance(settings, dict):
         return {}, ["The file must contain lines such as 'name: value'"]
     schema = yaml.safe_load(SCHEMA.read_text())
+    if allowed:
+        schema["properties"] = {name: schema["properties"][name] for name in allowed}
     problems = []
     for error in Draft202012Validator(schema).iter_errors(settings):
         problems += describe(error, list(schema["properties"]))
@@ -73,13 +75,14 @@ def find(path, folder):
     return other if not os.path.exists(path) and os.path.exists(other) else path
 
 
-def main(path):
-    settings, problems = read_config(path)
+def main(path, *allowed):
+    settings, problems = read_config(path, allowed)
     if problems:
         lines = "".join(f"\n  - {problem}" for problem in problems)
+        hint = f"This file can only contain: {', '.join(allowed)}. " if allowed else ""
         sys.exit(
             f"\nError: The settings file cannot be used: {path}\n\nProblems:{lines}\n\n"
-            "All settings are described in config/README.md of Nanobacta\n"
+            f"{hint}All settings are described in config/README.md of Nanobacta\n"
         )
     for name, value in settings.items():
         if value is None:
@@ -90,4 +93,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

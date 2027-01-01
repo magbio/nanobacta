@@ -2,6 +2,7 @@
 
 import csv
 import random
+import re
 import shutil
 import tempfile
 import unittest
@@ -126,6 +127,13 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("qualimap_multibamqc", self.plan("nanopore", use_qualimap=True))
         jobs = self.plan("nanopore", samples=2, use_qualimap=True)
         self.assertEqual((jobs["qualimap"], jobs["qualimap_multibamqc"]), (2, 1))
+
+    def test_log_files_belong_to_samples(self):
+        """The summary steps write no log files, so that the folder with the main results contains only results."""
+        commands = self.plan_commands("hybrid", samples=2, assemble_plasmids=True, use_qualimap=True)
+        logs = re.findall(r"^ +log: (.+)$", commands, re.MULTILINE)
+        self.assertTrue(logs)
+        self.assertEqual([log for log in logs if "2_results_per_sample/" not in log], [])
 
     def test_unknown_setting_is_rejected(self):
         self.configure("nanopore", use_polypolis=True)
@@ -309,6 +317,13 @@ class WorkflowTest(unittest.TestCase):
 
     def test_all_contigs_can_be_kept(self):
         self.assertEqual(len(self.filter_contigs(clean_assemblies=False, coverage_cutoff=0)), 8)
+
+    def test_filesystem_delay(self):
+        """A result must be clearly newer than its input, also if the clocks of network storage differ."""
+        self.filter_contigs(filesystem_delay=1)
+        source = self.folder / "results/2_results_per_sample/s0/4_genome_clean/s0_highcov.fasta"
+        final = self.folder / "results/3_results_all_samples/0_final_assembly/s0.fasta"
+        self.assertGreaterEqual(final.stat().st_mtime - source.stat().st_mtime, 2)
 
     def filter_contigs(self, **settings):
         """Run the contig filter and return the headers of the final assembly."""

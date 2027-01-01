@@ -83,14 +83,12 @@ rule qualimap_sample_list:
         expand(rules.qualimap.output.report_dir, sample=SAMPLES),
     output:
         table=temp(f"{ALL_DIR}/qualimap_multibamqc_input.tsv"),
-    log:
-        f"{ALL_DIR}/logs/qualimap_sample_list.log",
     params:
         rows=lambda wildcards, input: [
             value for row in zip(SAMPLES, map(os.path.abspath, input)) for value in row
         ],
     shell:
-        r"printf '%s\t%s\n' {params.rows:q} > {output.table:q} 2> {log:q}"
+        r"printf '%s\t%s\n' {params.rows:q} > {output.table:q}"
 
 
 rule qualimap_multibamqc:
@@ -100,8 +98,6 @@ rule qualimap_multibamqc:
     output:
         report_dir=directory(f"{ALL_DIR}/qualimap_all"),
         pdf=f"{ALL_DIR}/coverage_qualimap.pdf",
-    log:
-        f"{ALL_DIR}/logs/qualimap_multibamqc.log",
     conda:
         "../envs/qualimap.yaml"
     resources:
@@ -112,7 +108,7 @@ rule qualimap_multibamqc:
         """
         unset DISPLAY
         qualimap multi-bamqc -d {input.table:q} -outdir {output.report_dir:q} -outformat PDF:HTML \
-            {params.args} &> {log:q}
+            {params.args}
         cp {output.report_dir:q}/report.pdf {output.pdf:q}
         """
 

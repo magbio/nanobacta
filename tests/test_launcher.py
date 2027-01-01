@@ -42,8 +42,9 @@ class LauncherTest(unittest.TestCase):
         written = self.config("-l", self.ont, "-1", self.r1, "-2", self.r2)
         for name in ("working_dir", "samples"):
             del documented[name], written[name]
-        for name in ("threads", "conda_prefix", "snakemake_args"):
+        for name in ("threads", "conda_prefix", "snakemake_args", "filesystem_delay"):
             self.assertIsNone(documented.pop(name))
+        self.assertEqual(written.pop("filesystem_delay"), 0)
         self.assertEqual(written, documented)
 
     def test_version_is_the_same_everywhere(self):
@@ -191,6 +192,26 @@ class LauncherTest(unittest.TestCase):
         again = self.config("-w", "--config-file", self.folder / "out" / "config.yaml")
         del first["samples"], again["samples"]
         self.assertEqual(first, again)
+
+    def test_defaults_of_the_computer(self):
+        defaults = self.folder / "home" / "defaults.yaml"
+        self.assertEqual(self.config("-l", self.ont)["filesystem_delay"], 0)
+        self.assertEqual(yaml.safe_load(defaults.read_text()), {"filesystem_delay": 0})
+        self.assertIn(str(defaults), call([ROOT / "bin" / "nanobacta", "--help"], self.folder).stdout)
+        # The file is not changed by later runs. A settings file replaces its value.
+        defaults.write_text("filesystem_delay: 1.5\n")
+        self.assertEqual(self.config("-w", "-l", self.ont)["filesystem_delay"], 1.5)
+        self.assertEqual(self.config("-w", "-l", self.ont, *self.config_file("filesystem_delay: null\n"))["filesystem_delay"], 1.5)
+        settings = self.config_file("filesystem_delay: 2\n")
+        self.assertEqual(self.config("-w", "-l", self.ont, *settings)["filesystem_delay"], 2)
+        self.assertEqual(defaults.read_text(), "filesystem_delay: 1.5\n")
+        for text, message in {
+            "filesystem_delay: one\n": "filesystem_delay is 'one', but must be a number",
+            "filesystem_delay: -1\n": "filesystem_delay is -1, but must be 0 or more",
+            "threads: 4\n": "This file can only contain: filesystem_delay",
+        }.items():
+            defaults.write_text(text)
+            self.assert_rejected(message, "-w", "-l", self.ont)
 
     def test_wrong_config_files(self):
         result = nanobacta(self.folder, *self.config_file("use_filtlon: true\nuse_porechop: 'yes'\nthreads: 0\n"))

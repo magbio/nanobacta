@@ -58,6 +58,8 @@ unset _CE_CONDA _CE_M PYTHONPATH PYTHONHOME PERL5LIB BASH_ENV
 if [ ! -w "${TMPDIR:-/tmp}" ]; then
     export TMPDIR=/tmp
 fi
+# The defaults of the computer stay in the home folder of the user.
+export NANOBACTA_DEFAULTS="${NANOBACTA_DEFAULTS:-${HOME:-/tmp}/.nanobacta/config/defaults.yaml}"
 HOME="${TMPDIR:-/tmp}/nanobacta-home-$(id -u)"
 XDG_CONFIG_HOME="$HOME/.config"
 export HOME XDG_CONFIG_HOME

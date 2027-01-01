@@ -46,13 +46,11 @@ for tool, (used, environment, version_command) in TOOLS.items():
                 f"{tool}_version"
             output:
                 f"{ALL_DIR}/versions/{tool}_version.txt",
-            log:
-                f"{ALL_DIR}/logs/{tool}_version.log",
             conda:
                 f"../envs/{environment}.yaml"
             params:
                 command=version_command,
             shell:
-                "{params.command} > {output:q} 2> {log:q}"
+                "{params.command} > {output:q}"
 
         TARGETS.append(f"{ALL_DIR}/versions/{tool}_version.txt")

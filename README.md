@@ -50,7 +50,7 @@ Please also cite the tools that the workflow runs, see [References](#references)
 1. **Read preparation.** NanoQ reports statistics of the raw reads. Filtlong removes short and low-quality reads and keeps the best reads up to 100× the genome size, see [Genome size and read depth](#genome-size-and-read-depth). Porechop_ABI then trims the adapters. Rasusa can randomly subsample the reads before Filtlong (off by default).
 2. **Assembly.** Flye assembles the long reads with its default settings for high-quality Nanopore reads (`--nano-hq`). The reads are then compared with the assembly. If they show a gap, Flye runs again with fewer reads, and the better assembly is used. See [Data interpretation](#data-interpretation).
 3. **Reorientation.** Dnaapler rotates circular contigs so that they start with *dnaA* or *repA*. Contigs that are not a complete circle stay as they are.
-4. **Long-read polishing.** Medaka polishes the assembly. Insertions of 50 bp or more are left out, because they are often wrong.
+4. **Long-read polishing.** Medaka polishes the assembly. Insertions of 50 bp or more are left out, because they could be wrong.
 5. **Short-read polishing** (hybrid only). fastp trims the Illumina reads, then Polypolish and Pypolca polish the assembly.
 6. **Assembly filter.** Contigs that consist of the ONT control strand (DCS) to at least half of their length are removed (`--clean_assemblies`, on by default). Contigs with a mean read coverage below `--min_cov` (default 5) or shorter than `--min_len` (default 0) are always removed, also with `--clean_assemblies false`.
 7. **Plasmids** (off by default). Plassembler assembles plasmids separately, because long-read assemblers can miss small ones. It uses the raw Nanopore reads, randomly subsampled to about 100×. Filtlong prefers long reads and could remove the reads of small plasmids.
@@ -548,7 +548,7 @@ The new files are in `3_results_all_samples/combined_assemblies/`. The table `co
 
 `medaka_changes.py` compares the assembly before and after Medaka. Changes with at most 100 unchanged bases between them belong to the same region.
 
-- **Insertions of 50 bp or more** are left out, and the sample gets an issue. Medaka tries to fill gaps, but often with many wrong bases. A missing block is easier to recognise than a wrong one.
+- **Insertions of 50 bp or more** are left out, and the sample gets an issue. Medaka tries to fill gaps, but the added sequence could be wrong (see [Medaka issue 572](https://github.com/nanoporetech/medaka/issues/572)). A missing block is easier to recognise than a wrong one.
 - **Other large changes, or at least 10 changes in a region,** stay in the assembly, and the sample gets a warning. Check these regions in `medaka_changes.tsv`.
 
 ### Samples with an issue<!-- omit from toc -->

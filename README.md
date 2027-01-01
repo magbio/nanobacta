@@ -47,7 +47,7 @@ Please also cite the tools that the workflow runs, see [References](#references)
 
 ### Steps<!-- omit from toc -->
 
-1. **Read preparation.** NanoQ reports statistics of the raw reads. Filtlong removes short and low-quality reads and keeps the best reads up to 100× the genome size. Porechop_ABI then trims the adapters. Rasusa can randomly subsample the reads before Filtlong (off by default).
+1. **Read preparation.** NanoQ reports statistics of the raw reads. Filtlong removes short and low-quality reads and keeps the best reads up to 100× the genome size, see [Genome size and read depth](#genome-size-and-read-depth). Porechop_ABI then trims the adapters. Rasusa can randomly subsample the reads before Filtlong (off by default).
 2. **Assembly.** Flye assembles the long reads with its default settings for high-quality Nanopore reads (`--nano-hq`). The reads are then compared with the assembly. If they show a gap, Flye runs again with fewer reads, and the better assembly is used. See [Data interpretation](#data-interpretation).
 3. **Reorientation.** Dnaapler rotates circular contigs so that they start with *dnaA* or *repA*. Contigs that are not a complete circle stay as they are.
 4. **Long-read polishing.** Medaka polishes the assembly. Insertions of 50 bp or more are left out, because they are often wrong.
@@ -56,18 +56,6 @@ Please also cite the tools that the workflow runs, see [References](#references)
 7. **Plasmids** (off by default). Plassembler assembles plasmids separately, because long-read assemblers can miss small ones. It uses the raw Nanopore reads, randomly subsampled to about 100×. Filtlong prefers long reads and could remove the reads of small plasmids.
 
 [Rules](#rules) shows the single Snakemake rules as diagrams.
-
-### Genome size and read depth<!-- omit from toc -->
-
-Flye does not perform well at very high read depth. The assembly can become less accurate and takes longer, and Flye sometimes stops with the error `No disjointigs were assembled`. In tests with bacterial genomes, more than about 100× brought no benefit ([Wick 2023](https://rrwick.github.io/2023/11/06/accuracy-vs-depth-update.html), [Wick 2026](https://rrwick.github.io/2026/02/05/read_qc_testing.html)). If a sample was sequenced much more deeply, for example at 300×, downsampling therefore often gives a better Flye assembly. Nanobacta does this by default and keeps the best reads up to 100×.
-
-This selection needs the genome size. The size of each sample is taken from the first of these sources that gives one:
-
-1. the column `genome_size` of the [sample sheet](#sample-sheet)
-2. the option `--genome_size`, for example `--genome_size 5m`, `4.8m` or `5000000`
-3. an estimate with LRGE, from the overlaps between the raw reads of the sample
-
-The size that was used is saved in `2_results_per_sample/<sample>/1_quality_ont_reads/genome_size.txt`. Samples with less than 100× depth keep all reads that pass the quality filters.
 
 ## Installation
 
@@ -230,6 +218,18 @@ The value of an `--..._args` option replaces the default arguments of this tool,
 
 Without `--plassembler_db`, the Plassembler database is downloaded for each run. [config/README.md](config/README.md#plasmids) shows how to download it once.
 
+### Genome size and read depth<!-- omit from toc -->
+
+Flye does not perform well at very high read depth. The assembly can become less accurate and takes longer, and Flye sometimes stops with the error `No disjointigs were assembled`. In tests with bacterial genomes, more than about 100× brought no benefit ([Wick 2023](https://rrwick.github.io/2023/11/06/accuracy-vs-depth-update.html), [Wick 2026](https://rrwick.github.io/2026/02/05/read_qc_testing.html)). If a sample was sequenced much more deeply, for example at 300×, downsampling therefore often gives a better Flye assembly. Nanobacta does this by default and keeps the best reads up to 100×.
+
+This selection needs the genome size. The size of each sample is taken from the first of these sources that gives one:
+
+1. the column `genome_size` of the [sample sheet](#sample-sheet)
+2. the option `--genome_size`, for example `--genome_size 5m`, `4.8m` or `5000000`
+3. an estimate with LRGE, from the overlaps between the raw reads of the sample
+
+The size that was used is saved in `2_results_per_sample/<sample>/1_quality_ont_reads/genome_size.txt`. Samples with less than 100× depth keep all reads that pass the quality filters.
+
 ### Selected options<!-- omit from toc -->
 
 #### `--skip-check-sheet`<!-- omit from toc -->
@@ -350,7 +350,7 @@ results/
 └── <time>_nanobacta.log                  Messages of the nanobacta command
 ```
 
-`nanobacta_summary.xlsx` contains the same tables as the `.tsv` files. Each sheet has the name of its table, and the first one is `assembly_status`. Tables of steps that are switched off are left out.
+`nanobacta_summary.xlsx` contains the same tables as the `.tsv` files. Each sheet has the name of its table, and the first one is `assembly_status`. Tables of steps that are switched off are left out. Sample names such as `001` stay as they are.
 
 ### Status of the assemblies: `assembly_status.tsv`<!-- omit from toc -->
 
@@ -419,7 +419,7 @@ Number of reads and bases, read N50, longest and shortest read, and mean and med
 
 ### Optional results<!-- omit from toc -->
 
-- **Plasmids** (`--assemble_plasmids true`): the plasmids from Plassembler are separate files and are not added to the final assembly. The final assembly can contain the same plasmids, if Flye also assembled them. Samples without plasmids have an empty FASTA file and no row in `plasmid_summary.tsv`. If no sample has plasmids, the table is empty.
+- **Plasmids** (`--assemble_plasmids true`): the plasmids from Plassembler are separate files and are not added to the final assembly. The final assembly can contain the same plasmids, if Flye also assembled them. To get one file per sample, see [Combine the assembly with the plasmids](#combine-the-assembly-with-the-plasmids). Samples without plasmids have an empty FASTA file and no row in `plasmid_summary.tsv`. If no sample has plasmids, the table is empty.
 - **Qualimap** (`--use_qualimap true`): the report of each sample is in `2_results_per_sample/<sample>/4_quality_ont_assembly/qualimap/`. The comparison `coverage_qualimap.pdf` needs at least two samples.
 
 ### Files of each step: `2_results_per_sample/<sample>/`<!-- omit from toc -->
@@ -526,7 +526,23 @@ Flye sometimes assembles a small plasmid as two or more copies in a row, or puts
 - **Several copies:** at least half of the contig is found again in the same contig. The message gives the size of one copy, which is probably the true size of the plasmid.
 - **Part of another contig:** at least 90% of the contig is found in another contig. Matches to the chromosome are not reported, because they can be real.
 
-Nanobacta does not change these contigs. To correct a plasmid, repeat the command with `-w --assemble_plasmids true`. The finished steps are kept. Replace only the contig with the warning by the plasmid in `plasmids/<sample>_plasmids.fasta`. Keep the large plasmids of the final assembly, because they were more accurate than those of Plassembler in tests with three samples. Some plasmids really exist as two joined copies, so compare the results if the size is important.
+Nanobacta does not change these contigs. To correct a plasmid, repeat the command with `-w --assemble_plasmids true`. The finished steps are kept, and the plasmids are in `plasmids/<sample>_plasmids.fasta`. Some plasmids really exist as two joined copies, so compare the results if the size is important.
+
+### Combine the assembly with the plasmids<!-- omit from toc -->
+
+The script [combine_plasmids.py](scripts/combine_plasmids.py) combines the final assemblies with the plasmids of Plassembler. It is not part of the workflow. It needs only Python, and a run with `--assemble_plasmids true`:
+
+```bash
+python scripts/combine_plasmids.py /path/to/results
+```
+
+Flye and Medaka are usually more accurate for large plasmids, and Plassembler for small ones:
+
+1. Contigs of the final assembly from 50 kb are kept (`--min-size`), unless they consist of several copies of a plasmid of Plassembler.
+2. A plasmid of Plassembler is added if these contigs do not contain it.
+3. Each other contig of the final assembly is removed if the added plasmids contain it. This replaces a plasmid that Flye assembled as several copies. If Plassembler did not find the plasmid, the contig is kept, so check the samples with a warning.
+
+The new files are in `3_results_all_samples/combined_assemblies/`. The table `combined_contigs.tsv` shows for each contig whether it was used, and why. The plasmids of Plassembler are not polished with Medaka.
 
 ### Changes of Medaka<!-- omit from toc -->
 
@@ -679,8 +695,24 @@ Accession numbers for raw sequencing data and generated assemblies are available
 - qualimap (http://qualimap.conesalab.org/)
 - seqkit (https://bioinf.shenwei.me/seqkit/)
 - csvtk (https://github.com/shenwei356/csvtk)
+- openpyxl (https://openpyxl.readthedocs.io/)
 - snakemake (https://snakemake.readthedocs.io/en/stable/)
 - snakevision (https://github.com/OpenOmics/snakevision)
+
+### Related workflows<!-- omit from toc -->
+
+Many other workflows also use Flye to assemble bacterial genomes from Nanopore reads. Nanobacta is developed independently of them. This list shows only some examples and is not complete:
+
+- BacFlux (https://github.com/iLivius/BacFlux)
+- BOAP (https://github.com/MBiggel/boap)
+- clinopore-nf (https://github.com/HughCottingham/clinopore-nf)
+- Dragonflye (https://github.com/rpetit3/dragonflye)
+- Hybracter (https://github.com/gbouras13/hybracter)
+- LARRI (https://github.com/rki-mf1/LARRI)
+- MGAP (https://github.com/gene2dis/mgap)
+- microPIPE (https://github.com/BeatsonLab-MicrobialGenomics/micropipe)
+- rotary (https://github.com/rotary-genomics/rotary)
+- wf-bacterial-genomes (https://github.com/epi2me-labs/wf-bacterial-genomes)
 
 ## License
 

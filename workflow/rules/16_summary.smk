@@ -270,25 +270,32 @@ rule summarize_medaka_changes:
 # ------------------------------------------------------------
 rule excel_file:
     input:
-        rules.collect_assembly_status.output.tsv,
-        rules.join_fasta_stats_with_coverage.output.tsv,
-        rules.collect_contig_tables.output.tsv,
-        rules.collect_nanoq.output.tsv if config["READ_QUALITY"] else [],
-        (
-            [
-                rules.summarize_medaka_changes.output.table,
-                rules.collect_medaka_changes.output.table,
-            ]
-            if config["LONG_READ_POLISH"]
-            else []
-        ),
-        rules.summary_plassembler.output.table if config["assemble_plasmids"] else [],
+        tables=[
+            rules.collect_assembly_status.output.tsv,
+            rules.join_fasta_stats_with_coverage.output.tsv,
+            rules.collect_contig_tables.output.tsv,
+            *([rules.collect_nanoq.output.tsv] if config["READ_QUALITY"] else []),
+            *(
+                [
+                    rules.summarize_medaka_changes.output.table,
+                    rules.collect_medaka_changes.output.table,
+                ]
+                if config["LONG_READ_POLISH"]
+                else []
+            ),
+            *(
+                [rules.summary_plassembler.output.table]
+                if config["assemble_plasmids"]
+                else []
+            ),
+        ],
+        script=workflow.source_path("../scripts/write_excel.py"),
     output:
         excel=f"{ALL_DIR}/nanobacta_summary.xlsx",
     conda:
-        "../envs/tables.yaml"
+        "../envs/excel.yaml"
     shell:
-        "csvtk csv2xlsx -t --format-numbers {input:q} -o {output.excel:q}"
+        "python {input.script:q} {input.tables:q} -o {output.excel:q}"
 
 
 TARGETS += rules.sample_list.output

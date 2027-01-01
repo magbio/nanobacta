@@ -14,9 +14,10 @@ With Pixi, use `pixi run test`. The tests take about two minutes. Most of them o
 |---|---|
 | `tests/test_launcher.py` | The `nanobacta` command: options, sample sheets with missing or additional parts, settings files, error messages, and the configuration that it writes. |
 | `tests/test_sample_sheet.py` | The quick check of the read files: compression, FASTQ format, read types and pairs. |
-| `tests/test_workflow.py` | The jobs and commands that Snakemake plans for different settings, the search for gaps in the Flye assemblies, the check and summary of the Medaka results, and the contig filter with control strand (DCS), low-coverage and short contigs. |
+| `tests/test_combine_plasmids.py` | The script `scripts/combine_plasmids.py`: which contigs are kept, added and replaced. |
+| `tests/test_workflow.py` | The jobs and commands that Snakemake plans for different settings, the search for gaps in the Flye assemblies, the check and summary of the Medaka results, the Excel file, and the contig filter with control strand (DCS), low-coverage and short contigs. |
 
-The tests of the gaps, the Medaka results and the contig filter run the real tools, but not Flye and Medaka. They install the Conda environments that they need in `condaenvs/` if they do not exist yet. Set `NANOBACTA_CONDA_PREFIX` to use another folder.
+The tests of the gaps, the Medaka results, the Excel file and the contig filter run the real tools, but not Flye and Medaka. They install the Conda environments that they need in `condaenvs/` if they do not exist yet. Set `NANOBACTA_CONDA_PREFIX` to use another folder.
 
 ## Small test case
 

@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 import yaml
-from helpers import CONDA_PREFIX, HEADER, ROOT, planned_jobs, snakemake, write_fastq
+from helpers import CONDA_PREFIX, HEADER, ROOT, call, planned_jobs, snakemake, write_fastq
 
 
 def read_row(table):
@@ -352,14 +352,16 @@ class WorkflowTest(unittest.TestCase):
         )
 
     def test_excel_file(self):
-        """Needs Conda. Installs the environment tables if it does not exist yet."""
+        """Needs Conda. Installs the environment excel if it does not exist yet."""
         tables = ["assembly_status", "assemblies_stats", "coverage_per_contig", "ont_reads_stats",
                   "medaka_summary", "medaka_changes", "plasmid_summary"]
         results = Path("results") / "3_results_all_samples"
         (self.folder / results).mkdir(parents=True)
+        # The last column contains numbers. The names stay text, also if they look like numbers.
+        content = "sample\tcontig\tvalue\n001\t1.10\t7\n12E3\t2\tNA\n"
         for name in tables:
             # The table of the plasmids is empty if no sample has plasmids.
-            (self.folder / results / f"{name}.tsv").write_text("" if name == "plasmid_summary" else "sample\tvalue\ns0\t1\n")
+            (self.folder / results / f"{name}.tsv").write_text("" if name == "plasmid_summary" else content)
         for settings, sheets in (
             ({"assemble_plasmids": True}, tables[:-1]),
             ({"READ_QUALITY": False, "LONG_READ_POLISH": False}, tables[:3]),
@@ -371,9 +373,12 @@ class WorkflowTest(unittest.TestCase):
                 result = snakemake(self.folder, results / excel.name, "--use-conda", "--conda-prefix", CONDA_PREFIX,
                                    "--allowed-rules", "excel_file")
                 self.assertEqual(result.returncode, 0, result.stdout)
-                with zipfile.ZipFile(excel) as content:
-                    names = re.findall(r'<sheet name="(\w+)"', content.read("xl/workbook.xml").decode())
+                with zipfile.ZipFile(excel) as file:
+                    names = re.findall(r'<sheet [^>]*name="(\w+)"', file.read("xl/workbook.xml").decode())
+                    cells = file.read("xl/worksheets/sheet1.xml").decode()
                 self.assertEqual(names, sheets)
+                self.assertEqual(call(["csvtk", "xlsx2csv", excel, "-T"], self.folder).stdout, content)
+                self.assertEqual(re.findall(r'<c r="([ABC]2)"[^>]* t="n"', cells), ["C2"])
 
     def bases(self, length):
         self.rng = getattr(self, "rng", random.Random(2))

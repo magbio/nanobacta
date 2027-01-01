@@ -1,7 +1,9 @@
 # Settings, sample sheet and folders shared by all rules.
+import csv
 import re
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
 
 from snakemake.exceptions import WorkflowError
 from snakemake.utils import validate
@@ -27,6 +29,11 @@ def has_option(arguments, *options):
     return any(word.startswith(options) for word in arguments.split())
 
 
+def option(name, value):
+    """Return an option of a script with its value, or nothing if there is no value."""
+    return [name, value] if value else []
+
+
 sample_sheet = import_script("sample_sheet")
 try:
     SAMPLES = sample_sheet.load_samples(config["samples"])
@@ -47,6 +54,9 @@ RASUSA_NEEDS_SIZE = has_option(
     config["rasusa_args"], "-c", "--coverage"
 ) and not has_option(config["rasusa_args"], "-g", "--genome-size")
 FILTLONG_NEEDS_SIZE = not has_option(config["filtlong_args"], "-t", "--target_bases")
+NEEDS_GENOME_SIZE = (USE_RASUSA and RASUSA_NEEDS_SIZE) or (
+    USE_FILTLONG and FILTLONG_NEEDS_SIZE
+)
 # The sample sheet can give the size of each sample, and genome_size the size of all others.
 GENOME_SIZES = {
     name: row["genome_size"] or config["genome_size"] for name, row in SAMPLES.items()
@@ -85,6 +95,31 @@ def one_of(names):
 
 wildcard_constraints:
     sample=one_of(SAMPLES),
+
+
+def read_table(path):
+    with open(path) as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def samples_with_problems(table):
+    """Return a text that lists the samples with an issue or a warning, or an empty text if there are none."""
+    if not Path(table).exists():
+        return ""
+    lines = [
+        f"  {row['status']} {row['sample']}: {row['warnings']}\n"
+        for row in read_table(table)
+        if row.get("status") in ("ISSUE", "WARNING")
+    ]
+    return "".join(
+        [
+            "Samples that need attention:\n",
+            *lines,
+            "See 'Data interpretation' in the README.\n",
+        ]
+        if lines
+        else []
+    )
 
 
 def raw_long_reads(wildcards):

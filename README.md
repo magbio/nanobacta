@@ -32,6 +32,7 @@ Please also cite the tools that the workflow runs, see [References](#references)
 - [Sample sheet](#sample-sheet)
 - [Settings file](#settings-file)
 - [Results](#results)
+- [Data interpretation](#data-interpretation)
 - [Changing the defaults](#changing-the-defaults)
 - [Selected options](#selected-options)
 - [Running Snakemake directly](#running-snakemake-directly)
@@ -49,9 +50,9 @@ Please also cite the tools that the workflow runs, see [References](#references)
 ### Steps<!-- omit from toc -->
 
 1. **Read preparation.** NanoQ reports statistics of the raw reads. Filtlong removes short and low-quality reads and keeps the best reads up to 100× the genome size. Porechop_ABI then trims the adapters. Rasusa can randomly subsample the reads before Filtlong (off by default).
-2. **Assembly.** Flye assembles the long reads with its default settings for high-quality Nanopore reads (`--nano-hq`).
-3. **Reorientation.** Dnaapler rotates circular contigs so that they start with *dnaA* or *repA*. Contigs that Flye did not circularize stay as they are.
-4. **Long-read polishing.** Medaka polishes the assembly.
+2. **Assembly.** Flye assembles the long reads with its default settings for high-quality Nanopore reads (`--nano-hq`). The reads are then compared with the assembly. If they show a gap, Flye runs again with fewer reads, and the better assembly is used. See [Data interpretation](#data-interpretation).
+3. **Reorientation.** Dnaapler rotates circular contigs so that they start with *dnaA* or *repA*. Contigs that are not a complete circle stay as they are.
+4. **Long-read polishing.** Medaka polishes the assembly. Insertions of 50 bp or more are left out, because they are often wrong.
 5. **Short-read polishing** (hybrid only). fastp trims the Illumina reads, then Polypolish and Pypolca polish the assembly.
 6. **Assembly filter.** Contigs that consist of the ONT control strand (DCS) to at least half of their length are removed (`--clean_assemblies`, on by default). Contigs with a mean read coverage below `--min_cov` (default 5) or shorter than `--min_len` (default 0) are always removed, also with `--clean_assemblies false`.
 7. **Plasmids** (off by default). Plassembler assembles plasmids separately, because long-read assemblers can miss small ones. It uses the raw Nanopore reads, randomly subsampled to about 100×. Filtlong prefers long reads and could remove the reads of small plasmids.
@@ -68,9 +69,18 @@ The size that was used is saved in `2_results_per_sample/<sample>/1_quality_ont_
 
 ### Rules<!-- omit from toc -->
 
-The Snakemake rules of a hybrid sample with plasmid assembly and Qualimap, drawn with [Snakevision](https://github.com/OpenOmics/snakevision):
+The Snakemake rules with the default settings, drawn with [Snakevision](https://github.com/OpenOmics/snakevision). `reduce_long_reads` and the second Flye run are only needed if the first assembly has a gap. The optional rules for plasmids and Qualimap are not shown.
 
-<a href="misc/snakevision.svg"><img src="misc/snakevision.png" alt="Rules of the workflow and their connections" width="500"></a>
+<table>
+  <tr>
+    <th>Long reads only</th>
+    <th>Hybrid</th>
+  </tr>
+  <tr>
+    <td valign="top"><a href="misc/snakevision_long_reads.svg"><img src="misc/snakevision_long_reads.png" alt="Rules for a sample with long reads only" width="400"></a></td>
+    <td valign="top"><a href="misc/snakevision_hybrid.svg"><img src="misc/snakevision_hybrid.png" alt="Rules for a hybrid sample" width="400"></a></td>
+  </tr>
+</table>
 
 ## Installation
 
@@ -241,9 +251,13 @@ The main results of all samples are in `3_results_all_samples/`. Most users only
 results/
 ├── 3_results_all_samples/
 │   ├── 0_final_assembly/<sample>.fasta   Final assembly of each sample
+│   ├── assembly_status.tsv               Start here: status, warnings and key values, one row per sample
 │   ├── assemblies_stats.tsv              Assembly statistics, one row per sample
 │   ├── coverage_per_contig.tsv           Contigs of the final assemblies, one row per contig
 │   ├── ont_reads_stats.tsv               Statistics of the raw Nanopore reads, one row per sample
+│   ├── samples_for_autocycler.csv        Samples with an issue, as a sample sheet for autocycler-smk
+│   ├── medaka_summary.tsv                Corrections of Medaka, one row per sample
+│   ├── medaka_changes.tsv                Corrections of Medaka, one row per changed region
 │   ├── plasmids/<sample>_plasmids.fasta  Plasmids from Plassembler (optional)
 │   ├── plasmid_summary.tsv               Table of these plasmids (optional)
 │   ├── coverage_qualimap.pdf             Qualimap comparison of the samples (optional)
@@ -254,7 +268,30 @@ results/
 └── <time>_nanobacta.log                  Messages of the nanobacta command
 ```
 
-The first three tables are also saved as Excel files (`.xlsx`).
+The first four tables are also saved as Excel files (`.xlsx`). `medaka_summary.xlsx` contains both Medaka tables, one per sheet.
+
+### Status of the assemblies: `assembly_status.tsv`<!-- omit from toc -->
+
+This table shows which samples need attention. Columns with the same name have the same meaning in `quality_summary.tsv` of autocycler-smk, except `read_n50_bp`, which describes the prepared reads there.
+
+| Column | Meaning |
+|---|---|
+| `status`, `warnings` | `OK`, `WARNING` or `ISSUE`, and the reasons. See [Data interpretation](#data-interpretation) |
+| `genome_size_bp` | Given genome size, or the estimate of LRGE |
+| `assembly_bp`, `contigs` | Length and number of contigs of the final assembly |
+| `chromosome_pct` | Length of the longest contig in % of the genome size. The estimated genome size can be about 10% too low, so values slightly above 100 are normal |
+| `chromosome_circular` | `yes` if the longest contig is a closed circle. See [Closed contigs](#closed-contigs) |
+| `circular_contigs` | Number of contigs in the final assembly that are a closed circle |
+| `mean_coverage_x` | Mean read depth over all contigs before the assembly filter |
+| `read_n50_bp` | N50 of the raw Nanopore reads |
+| `flye_run` | `1` if the first assembly of Flye was used, `2` if it had a gap and the second one was better |
+| `gaps` | Number of places where the reads show a gap in the assembly of Flye. They are described in `warnings` |
+| `contigs_removed` | Number of contigs that the assembly filter removed |
+| `medaka_changes` | Number of corrections by Medaka. See [`medaka_summary.tsv`](#corrections-of-medaka-medaka_summarytsv-and-medaka_changestsv) |
+| `medaka_warning` | `yes` if Medaka made large or clustered changes |
+| `nanopore` | Raw Nanopore reads of the sample |
+
+`NA` means that the value was not calculated, for example because the step is switched off.
 
 ### Assembly statistics: `assemblies_stats.tsv`<!-- omit from toc -->
 
@@ -276,13 +313,27 @@ The first three tables are also saved as Excel files (`.xlsx`).
 | `sample`, `contig_nr` | Sample name, and name of the contig in the FASTA file |
 | `mean_coverage` | Mean read depth of the contig. A plasmid with several copies per cell has a higher depth than the chromosome |
 | `length`, `GC` | Length in bp and GC content in % |
-| `circ.` | `Y` if Flye assembled the contig as a circle, otherwise `N` |
+| `circ.` | `Y` if the contig is a closed circle, otherwise `N`. See [Closed contigs](#closed-contigs) |
 
-The read depth in both tables comes from the Nanopore reads that were used for the assembly. It is therefore usually close to 100× or lower, even if the sample was sequenced more deeply.
+The read depth in all tables comes from the Nanopore reads that were used for the assembly. It is therefore usually close to 100× or lower, even if the sample was sequenced more deeply.
 
 ### Nanopore reads: `ont_reads_stats.tsv`<!-- omit from toc -->
 
 Number of reads and bases, read N50, longest and shortest read, and mean and median of read length and quality. The values describe the raw reads, before filtering.
+
+### Corrections of Medaka: `medaka_summary.tsv` and `medaka_changes.tsv`<!-- omit from toc -->
+
+`medaka_summary.tsv` has one row per sample, also for samples without corrections:
+
+| Column | Meaning |
+|---|---|
+| `substitutions`, `insertions`, `deletions` | Number of corrections of each type. An insertion or deletion of several bases counts once |
+| `largest_indel_bp` | Length of the longest insertion or deletion |
+| `left_out_bp` | Total length of the large insertions that were left out of the assembly. They are included in `insertions` and `largest_indel_bp` |
+| `changed_regions` | Number of regions with corrections. Corrections with at most 100 unchanged bases between them belong to the same region |
+| `warning_regions` | Number of regions with a warning. See [Data interpretation](#data-interpretation) |
+
+`medaka_changes.tsv` lists each region with its contig and position in the assembly before Medaka. `replaced_bp` is the length of a sequence that differs so much that single corrections cannot be counted. Both tables contain only the contigs of the final assembly, and no corrections by short reads. They are only available with long-read polishing.
 
 ### Optional results<!-- omit from toc -->
 
@@ -296,14 +347,68 @@ The folders are listed in the order of the steps, which differs from their numbe
 | Folder | Main files |
 |---|---|
 | `1_quality_ont_reads/` | `trimmed.fastq.gz`: reads that were used for the assembly<br>`genome_size.txt`: genome size that was used to select them<br>`fastp.html`: report of the Illumina reads (hybrid only) |
-| `2_flye_assembly_ont/` | `flye_assembly.fasta`: assembly before polishing<br>`assembly_graph.gfa`: assembly graph, for example for Bandage<br>`assembly_info.txt`: contig table of Flye |
+| `2_flye_assembly_ont/` | `flye_assembly.fasta`: assembly before polishing<br>`assembly_graph.gfa`: assembly graph, for example for Bandage<br>`assembly_info.txt`: contig table of Flye<br>`assembly_gaps.tsv`: gaps that remain in this assembly<br>`circular_contigs.tsv`: contigs that are a closed circle<br>`flye_runs.tsv`: comparison of the Flye runs<br>`run_1/`, `run_2/`: complete output of each run. The second one only exists if it was needed |
 | `4_genome_rotation/` | `<sample>.fasta`: assembly after Dnaapler<br>`<sample>.reorientation_summary.tsv`: gene and position of the new start |
-| `3_polished_assembly/` | `assembly_medaka.fasta`, and for hybrid samples `assembly_polypolish.fasta` and `assembly_pypolca.fasta`: assembly after each polisher |
+| `3_polished_assembly/` | `assembly_medaka.fasta`, and for hybrid samples `assembly_polypolish.fasta` and `assembly_pypolca.fasta`: assembly after each polisher<br>`medaka_changes.tsv`: regions that Medaka changed |
 | `4_quality_ont_assembly/` | Read depth of the sample |
 | `4_genome_clean/` | `<sample>_dcs.fasta`: contigs that were removed as control strand (DCS)<br>`<sample>_highcov.fasta`: assembly after all filters |
 | `plasmids/` | Complete output of Plassembler (optional) |
 
 If a step fails, its log file (`.log`) in these folders shows the reason. The reads after Rasusa and Filtlong are deleted when they are no longer needed. If adapter trimming is switched off, the output of the last read step is kept instead of `trimmed.fastq.gz`.
+
+## Data interpretation
+
+### Status of an assembly<!-- omit from toc -->
+
+The columns `status` and `warnings` of `assembly_status.tsv` show whether an assembly needs attention:
+
+| Status | Meaning | What to do |
+|---|---|---|
+| `OK` | No problem was found | |
+| `WARNING` | `Chromosome not closed`: the longest contig is not a closed circle, so the chromosome is probably not complete | Check `contigs`, `chromosome_pct` and `assembly_graph.gfa`. Longer or more reads can help. Some species have a linear chromosome, then the warning can be ignored |
+| `WARNING` | Medaka deleted or replaced 50 bp or more at once, or made 10 or more changes close together. These changes are in the final assembly | Check the regions in `medaka_changes.tsv` |
+| `ISSUE` | Potential structural error: sequence is probably missing or wrong at the place that is given in `warnings` | Assemble the sample again, see below |
+
+These samples are also listed at the end of the run, for example:
+
+```text
+Samples that need attention:
+  ISSUE sample1: Potential structural error: about 2590 bp are missing between the end and the start of contig_1 (100 of 100 reads)
+  WARNING sample2: Chromosome not closed: the reads do not connect the end and the start of contig_1, the longest contig (1204512 bp)
+```
+
+`OK` does not prove that a genome is complete. For example, a small plasmid that Flye did not assemble is not noticed.
+
+### How gaps are found<!-- omit from toc -->
+
+Flye joins the two ends of a contig into a circle. It can lose a few kilobases at this point, and still reports the contig as circular. The reads across this point contain the missing sequence, so Nanobacta compares them with the assembly:
+
+1. The start of each contig is moved to the opposite side, so that reads can align across its original end and start.
+2. The reads are aligned to the contigs. A gap is a place where at least half of the reads, and at least 5, differ from the assembly by 50 bp or more. Extra sequence and wrong joins are found in the same way.
+3. If there is a gap, Flye runs again with the best 80% of the reads, usually 80× instead of 100×. With other reads, Flye usually closes the circle correctly.
+4. The second assembly is used if it has fewer gaps and is not more fragmented. Then `flye_run` is `2`, and the status is `OK` if no gap is left.
+
+### Closed contigs<!-- omit from toc -->
+
+The reads show whether the end and the start of a contig belong together:
+
+- **Flye reports a circle:** the contig is closed if the reads show no gap between its end and its start.
+- **Flye does not report a circle:** the contig is closed if at least 5 reads align across its end and its start without a gap. Flye sometimes does not recognise a complete circle.
+
+Only closed contigs are rotated to *dnaA* or *repA*. The warning is given for the longest contig only, because other contigs can be linear plasmids or fragments. `circular_contigs.tsv` lists all contigs of the sample.
+
+### Samples with an issue<!-- omit from toc -->
+
+If a gap remains in both assemblies, Nanobacta does not fill it:
+
+- A contig with a gap between its end and its start is not rotated. It does not start with *dnaA* or *repA*, and `circ.` is `N`. The rotation would move the gap into the contig, where it is easily missed.
+- Large insertions of Medaka are left out. Medaka tries to fill gaps, but often with many wrong bases. A missing block is easier to recognise than a wrong one.
+
+The file `samples_for_autocycler.csv` lists these samples. It is a sample sheet for [autocycler-smk](https://github.com/magbio/autocycler-smk), which combines the assemblies of several assemblers:
+
+```bash
+autocycler-smk -i results/3_results_all_samples/samples_for_autocycler.csv
+```
 
 ## Changing the defaults
 

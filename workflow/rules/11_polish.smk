@@ -31,7 +31,7 @@ rule run_medaka_polish:
         model=rules.medaka_model.output.name,
     output:
         work_dir=temp(directory(f"{POLISH_DIR}/medaka")),
-        fasta=f"{POLISH_DIR}/assembly_medaka.fasta",
+        fasta=temp(f"{POLISH_DIR}/medaka_result.fasta"),
     log:
         f"{POLISH_DIR}/medaka.log",
     conda:
@@ -48,8 +48,50 @@ rule run_medaka_polish:
         """
 
 
+# Contigs can share repeats. Secondary alignments make sure that each contig is also aligned to its own
+# unpolished version.
+rule map_medaka_to_draft:
+    input:
+        draft=draft_assembly,
+        fasta=rules.run_medaka_polish.output.fasta,
+    output:
+        paf=temp(f"{POLISH_DIR}/medaka_result.paf"),
+    log:
+        f"{POLISH_DIR}/logs/map_medaka_to_draft.log",
+    conda:
+        "../envs/mapping.yaml"
+    threads: 2
+    shell:
+        "minimap2 -c -x asm5 --cs -N 50 -p 0.5 -t {threads} {input.draft:q} {input.fasta:q} "
+        "> {output.paf:q} 2> {log:q}"
+
+
+# Medaka corrects single errors. If the draft lacks a longer piece of sequence, Medaka often fills the gap
+# with wrong sequence. Insertions of at least min_indel bases are therefore left out.
+rule check_medaka_changes:
+    input:
+        draft=draft_assembly,
+        fasta=rules.run_medaka_polish.output.fasta,
+        paf=rules.map_medaka_to_draft.output.paf,
+        script=workflow.source_path("../scripts/medaka_changes.py"),
+    output:
+        table=f"{POLISH_DIR}/medaka_changes.tsv",
+        fasta=f"{POLISH_DIR}/assembly_medaka.fasta",
+    log:
+        f"{POLISH_DIR}/logs/check_medaka_changes.log",
+    conda:
+        "../envs/medaka.yaml"
+    params:
+        min_indel=50,
+        min_changes=10,
+    shell:
+        "python {input.script:q} --draft {input.draft:q} --polished {input.fasta:q} --paf {input.paf:q} "
+        "--min-indel {params.min_indel} --min-changes {params.min_changes} "
+        "--corrected {output.fasta:q} > {output.table:q} 2> {log:q}"
+
+
 long_read_result = (
-    rules.run_medaka_polish.output.fasta
+    rules.check_medaka_changes.output.fasta
     if config["LONG_READ_POLISH"]
     else draft_assembly
 )

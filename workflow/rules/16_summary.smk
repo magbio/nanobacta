@@ -35,15 +35,15 @@ rule stats_contig:
 
 rule circular_contigs:
     input:
-        info=rules.copy_flye_data.output.info,
+        circles=rules.select_flye_run.output.circles,
     output:
         table=temp(f"{QUALITY_DIR}/contig_circularity.tsv"),
     log:
         f"{QUALITY_DIR}/circular_contigs.log",
     shell:
         r"""
-        awk -F '\t' -v OFS='\t' '{{print (NR == 1 ? "contig_nr" : $1), $4}}' \
-            {input.info:q} > {output.table:q} 2> {log:q}
+        awk -v OFS='\t' 'NR == 1 {{print "contig_nr", "circ."; next}} {{print $1, $NF}}' {input.circles:q} \
+            > {output.table:q} 2> {log:q}
         """
 
 
@@ -115,6 +115,82 @@ rule fasta_stats:
         "--out-file {output.table:q} 2> {log:q}"
 
 
+# ------------------------------------------------------------
+# One row per sample: status, warnings and the most important values
+# ------------------------------------------------------------
+# The genome size and the read statistics are included if they are known or needed for the workflow anyway.
+rule assembly_status:
+    input:
+        contigs=rules.contig_table.output.table,
+        coverage=rules.calculate_coverage.output.sample,
+        runs=rules.select_flye_run.output.runs,
+        gaps=rules.select_flye_run.output.gaps,
+        medaka=(
+            rules.check_medaka_changes.output.table
+            if config["LONG_READ_POLISH"]
+            else []
+        ),
+        genome_size=lambda wildcards: (
+            rules.estimate_genome_size.output.size
+            if NEEDS_GENOME_SIZE or GENOME_SIZES[wildcards.sample]
+            else []
+        ),
+        read_stats=rules.run_nanoq.output.stats if config["READ_QUALITY"] else [],
+        script=workflow.source_path("../scripts/assembly_status.py"),
+    output:
+        table=f"{QUALITY_DIR}/assembly_status.tsv",
+    log:
+        f"{QUALITY_DIR}/assembly_status.log",
+    conda:
+        "../envs/flye.yaml"
+    params:
+        nanopore=lambda wildcards: os.path.abspath(raw_long_reads(wildcards)),
+        medaka=lambda wildcards, input: option("--medaka", input.medaka),
+        genome_size=lambda wildcards, input: option("--genome-size", input.genome_size),
+        read_stats=lambda wildcards, input: option("--read-stats", input.read_stats),
+    shell:
+        "python {input.script:q} --sample {wildcards.sample:q} --nanopore {params.nanopore:q} "
+        "--contigs {input.contigs:q} --coverage {input.coverage:q} --runs {input.runs:q} --gaps {input.gaps:q} "
+        "{params.medaka:q} {params.genome_size:q} {params.read_stats:q} > {output.table:q} 2> {log:q}"
+
+
+rule collect_assembly_status:
+    input:
+        expand(rules.assembly_status.output.table, sample=SAMPLES),
+    output:
+        tsv=f"{ALL_DIR}/assembly_status.tsv",
+        excel=f"{ALL_DIR}/assembly_status.xlsx",
+    log:
+        f"{ALL_DIR}/logs/collect_assembly_status.log",
+    conda:
+        "../envs/tables.yaml"
+    shell:
+        """
+        csvtk concat -t {input:q} -o {output.tsv:q} 2> {log:q}
+        csvtk csv2xlsx -t --format-numbers {output.tsv:q} -o {output.excel:q} 2>> {log:q}
+        """
+
+
+# Sample sheet to assemble the samples with an issue again with autocycler-smk.
+rule samples_for_autocycler:
+    input:
+        status=rules.collect_assembly_status.output.tsv,
+    output:
+        csv=f"{ALL_DIR}/samples_for_autocycler.csv",
+    log:
+        f"{ALL_DIR}/logs/samples_for_autocycler.log",
+    conda:
+        "../envs/tables.yaml"
+    shell:
+        """
+        {{
+            csvtk grep -t -f status -p ISSUE {input.status:q} \
+                | csvtk cut -t -f sample,nanopore \
+                | csvtk tab2csv -o {output.csv:q}
+        }} 2> {log:q}
+        """
+
+
 # Columns are selected by name, because their positions differ between SeqKit versions.
 rule join_fasta_stats_with_coverage:
     input:
@@ -141,6 +217,86 @@ rule join_fasta_stats_with_coverage:
         """
 
 
+# ------------------------------------------------------------
+# Corrections of Medaka: all changed regions, and one row per sample
+# ------------------------------------------------------------
+# Lists only the contigs of the final assembly. The table of each sample has a header, so a new header is
+# the start of the next sample.
+rule collect_medaka_changes:
+    input:
+        contigs=rules.collect_contig_tables.output.tsv,
+        changes=expand(rules.check_medaka_changes.output.table, sample=SAMPLES),
+    output:
+        table=f"{ALL_DIR}/medaka_changes.tsv",
+    log:
+        f"{ALL_DIR}/logs/collect_medaka_changes.log",
+    params:
+        samples=" ".join(SAMPLES),
+    shell:
+        r"""
+        awk -F '\t' -v OFS='\t' -v samples={params.samples:q} '
+            BEGIN {{split(samples, name, " ")}}
+            NR == FNR {{final[$1, $2]; next}}
+            FNR == 1 {{if (++file == 1) print "sample", $0; next}}
+            (name[file], $1) in final {{print name[file], $0}}' \
+            {input.contigs:q} {input.changes:q} > {output.table:q} 2> {log:q}
+        """
+
+
+# Starts from the list of samples, so that samples without changes have a row as well.
+rule summarize_medaka_changes:
+    input:
+        samples=rules.sample_list.output.table,
+        changes=rules.collect_medaka_changes.output.table,
+    output:
+        table=f"{ALL_DIR}/medaka_summary.tsv",
+    log:
+        f"{ALL_DIR}/logs/summarize_medaka_changes.log",
+    shell:
+        r"""
+        awk -F '\t' -v OFS='\t' '
+            NR == FNR {{if (FNR > 1) name[++n] = $1; next}}
+            FNR == 1 {{for (i = 1; i <= NF; i++) column[$i] = i; next}}
+            {{
+                regions[$1]++
+                substitutions[$1] += $column["substitutions"]
+                insertions[$1] += $column["insertions"]
+                deletions[$1] += $column["deletions"]
+                left_out[$1] += $column["left_out_bp"]
+                warnings[$1] += ($column["warning"] == "yes")
+                if ($column["largest_indel_bp"] + 0 > largest[$1]) largest[$1] = $column["largest_indel_bp"] + 0
+            }}
+            END {{
+                print "sample", "substitutions", "insertions", "deletions", "largest_indel_bp", "left_out_bp", \
+                    "changed_regions", "warning_regions"
+                for (i = 1; i <= n; i++) {{
+                    s = name[i]
+                    print s, substitutions[s] + 0, insertions[s] + 0, deletions[s] + 0, largest[s] + 0, \
+                        left_out[s] + 0, regions[s] + 0, warnings[s] + 0
+                }}
+            }}' {input.samples:q} {input.changes:q} > {output.table:q} 2> {log:q}
+        """
+
+
+# The Excel file has a sheet for each of the two tables.
+rule medaka_excel:
+    input:
+        rules.summarize_medaka_changes.output.table,
+        rules.collect_medaka_changes.output.table,
+    output:
+        excel=f"{ALL_DIR}/medaka_summary.xlsx",
+    log:
+        f"{ALL_DIR}/logs/medaka_excel.log",
+    conda:
+        "../envs/tables.yaml"
+    shell:
+        "csvtk csv2xlsx -t --format-numbers {input:q} -o {output.excel:q} 2> {log:q}"
+
+
 TARGETS += rules.sample_list.output
 TARGETS += rules.collect_contig_tables.output
+TARGETS += rules.collect_assembly_status.output
 TARGETS += rules.join_fasta_stats_with_coverage.output
+TARGETS += rules.samples_for_autocycler.output
+if config["LONG_READ_POLISH"]:
+    TARGETS += rules.medaka_excel.output

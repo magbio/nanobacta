@@ -17,7 +17,8 @@ rule plassembler_download:
 # a random subset of the raw long reads.
 rule plassembler:
     input:
-        flye_dir=rules.run_flye_assembly.output.flye_dir,
+        fasta=rules.select_flye_run.output.fasta,
+        info=rules.select_flye_run.output.info,
         long_reads=rules.run_rasusa.output.reads,
         short_reads=(
             [rules.trim_short_reads.output.r1, rules.trim_short_reads.output.r2]
@@ -27,6 +28,7 @@ rule plassembler:
         db=config["plassembler_db"] or rules.plassembler_download.output.db,
     output:
         work_dir=directory(f"{PLASMID_DIR}/plassembler_out"),
+        flye_dir=temp(directory(f"{PLASMID_DIR}/flye")),
     log:
         f"{PLASMID_DIR}/plassembler.log",
     conda:
@@ -42,8 +44,11 @@ rule plassembler:
         args=config["plassembler_args"],
     shell:
         """
+        mkdir -p {output.flye_dir:q}
+        cp {input.fasta:q} {output.flye_dir:q}/assembly.fasta
+        cp {input.info:q} {output.flye_dir:q}/assembly_info.txt
         plassembler {params.command} --force --skip_qc {params.args} --threads {threads} \
-            --database {input.db:q} --flye_directory {input.flye_dir:q} \
+            --database {input.db:q} --flye_directory {output.flye_dir:q} \
             --longreads {input.long_reads:q} {params.short_reads:q} \
             --outdir {output.work_dir:q} &> {log:q}
         """

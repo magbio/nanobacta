@@ -1,21 +1,22 @@
 # Reorientation of circular contigs with Dnaapler.
 
 
-# Contigs that Flye did not circularize are not rotated.
+# Contigs that are not a closed circle are not rotated. The rotation would move the gap between their end and
+# their start into the contig.
 rule noncircular_contigs:
     input:
-        info=rules.copy_flye_data.output.info,
+        circles=rules.select_flye_run.output.circles,
     output:
         table=f"{ROTATION_DIR}/noncircular_contigs.tsv",
     log:
         f"{ROTATION_DIR}/noncircular_contigs.log",
     shell:
-        r"""awk -F '\t' 'NR == 1 || $4 == "N"' {input.info:q} > {output.table:q} 2> {log:q}"""
+        """awk 'NR == 1 || $NF == "N"' {input.circles:q} > {output.table:q} 2> {log:q}"""
 
 
 rule rotate_genome:
     input:
-        fasta=rules.copy_flye_data.output.fasta,
+        fasta=rules.select_flye_run.output.fasta,
         noncircular=rules.noncircular_contigs.output.table,
     output:
         work_dir=temp(directory(f"{SAMPLE_DIR}/tmp_rotation")),
@@ -39,5 +40,5 @@ rule rotate_genome:
 draft_assembly = (
     rules.rotate_genome.output.fasta
     if config["ROTATION"]
-    else rules.copy_flye_data.output.fasta
+    else rules.select_flye_run.output.fasta
 )

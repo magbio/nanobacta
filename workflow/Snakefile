@@ -36,6 +36,8 @@ onstart:
 
 onsuccess:
     print(f"\nNanobacta finished. The results are in {ALL_DIR}\n", flush=True)
+    table = rules.collect_assembly_status.output.tsv
+    print(samples_with_problems(table), end="", flush=True)
 
 
 onerror:

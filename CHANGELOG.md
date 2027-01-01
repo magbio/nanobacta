@@ -4,14 +4,16 @@ All notable changes to Nanobacta are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2027-01-01
 
-## [0.4.0] - 2026-12-31
-
-Selects the reads by genome size, accepts simpler sample sheets and uncompressed reads, reads its settings from a file, corrects several errors and updates the tools. The `nanobacta` command and the main result files keep their names. The results can differ from 0.3.0, so use the same version for all samples of a study.
+Checks the assemblies for gaps and reports their status, selects the reads by genome size, accepts simpler sample sheets and uncompressed reads, reads its settings from a file, corrects several errors and updates the tools. The `nanobacta` command and the main result files keep their names. The results can differ from 0.3.0, so use the same version for all samples of a study.
 
 ### Fixed
 
+- Some assemblies contained a wrong block of a few kilobases. Flye can lose sequence where it closes a circular contig, and after the rotation Medaka filled this gap with wrong bases. Nanobacta now compares the reads with the assembly of Flye. If they show a gap, Flye runs again with 80% of the reads, and the better assembly is used. See [Data interpretation](README.md#data-interpretation).
+- Medaka sometimes adds a large block of wrong sequence where Flye lost a piece of the genome. Nanobacta no longer accepts insertions of 50 bp or more from Medaka, and reports the place as an issue instead. Smaller corrections are still used.
+- A contig with a gap between its end and its start is no longer rotated or reported as circular.
+- A complete circle that Flye reports as not circular is now rotated and reported as circular, if the reads connect its end and its start.
 - Polypolish ran one round more than needed with the default setting. Its result was correct.
 - The short reads were trimmed with an example adapter sequence instead of the real one. fastp now detects the adapters itself.
 - `--use_qualimap true` had no effect for a single sample.
@@ -30,7 +32,7 @@ Selects the reads by genome size, accepts simpler sample sheets and uncompressed
 
 - **Read depth:** Filtlong keeps the best reads up to 100x the genome size. Before, it kept 400 Mb for every genome.
 - **Order of the read steps:** Rasusa (optional), Filtlong, Porechop_ABI. Before, Porechop_ABI ran first. It now has fewer reads to process. The reads for the assembly are in `trimmed.fastq.gz` instead of `filtered.fastq.gz`, and the files of the earlier read steps are deleted when they are no longer needed.
-- **Flye** runs with its default number of polishing rounds. Before, the default was `-i 3`.
+- **Flye** runs with its default number of polishing rounds. Before, the default was `-i 3`. Its output is in `2_flye_assembly_ont/run_1/` instead of `2_flye_assembly_ont/flye/`.
 - **Plassembler** uses the raw Nanopore reads, randomly subsampled to 100x with Rasusa, also for hybrid samples.
 - **Sample sheets** need the Illumina columns only for hybrid samples, and may contain relative paths. The order of the columns, capital letters, additional columns, empty rows and missing cells at the end of a row do not matter. CSV files may use semicolons, and any sheet name is accepted in Excel files. The format is detected, so `-f` is no longer needed and is ignored.
 - **Errors in the sample sheet** are listed together, with line numbers, the columns that were found and the columns that are needed.
@@ -50,10 +52,14 @@ Selects the reads by genome size, accepts simpler sample sheets and uncompressed
 
 ### Added
 
+- `assembly_status.tsv` shows the status, the warnings and the key values of each sample, for example the genome size, the chromosome in % of it, the closed contigs and the corrections of Medaka. Samples with a problem are also listed at the end of the run.
+- A warning shows if the chromosome is not a closed circle.
+- `samples_for_autocycler.csv` lists the samples whose gap remains, as a sample sheet for autocycler-smk.
+- `medaka_changes.tsv` lists the regions that Medaka changed in all samples, and `medaka_summary.tsv` counts the corrections of each sample. `medaka_summary.xlsx` contains both tables.
 - `--config-file` reads the samples and all settings from a YAML file, which is checked with a schema. Options on the command line replace its values.
 - `--genome_size` and the optional column `genome_size` of the sample sheet set the genome size, for example `5m`. Without them, LRGE estimates the size of each sample from the raw reads.
 - Installation with Pixi (`pixi.toml`, `pixi.lock`).
-- Diagram of all rules, drawn with Snakevision.
+- Diagrams of the rules for long-read and hybrid samples, drawn with Snakevision.
 - Paths with spaces are rejected at the start, because Flye does not accept them.
 - The settings are checked before the run. Unknown names and values outside their limits stop it with a message. A `config.yaml` written by an earlier version is therefore not accepted: repeat the `nanobacta` command to write a new one.
 - The versions of fastp, Dnaapler, minimap2 and the name of the Medaka model are saved with the results.

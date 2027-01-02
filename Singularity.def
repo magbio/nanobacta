@@ -9,6 +9,7 @@ From: condaforge/miniforge3:26.9.4-2
 %files
     bin /opt/nanobacta/bin
     config /opt/nanobacta/config
+    scripts /opt/nanobacta/scripts
     workflow /opt/nanobacta/workflow
     environment.yaml /opt/nanobacta/environment.yaml
     LICENSE /opt/nanobacta/LICENSE
@@ -86,4 +87,5 @@ SH
     set -eu
     nanobacta --check_dep
     nanobacta --help | grep -q '/opt/nanobacta_envs'
+    python /opt/nanobacta/scripts/combine_plasmids.py --help > /dev/null
     ls /opt/nanobacta_envs/*/lib/python3*/site-packages/medaka/data/r1041_e82_400bps_bacterial_methylation*

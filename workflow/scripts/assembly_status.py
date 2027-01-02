@@ -1,7 +1,7 @@
 """Describe an assembly in one row: whether it needs attention, why, and its most important values.
 
-OK: no problem was found. WARNING: the chromosome is not closed, a plasmid is contained several times, or Medaka
-made large or clustered changes.
+OK: no problem was found. WARNING: the chromosome is not closed, a plasmid is contained several times, a contig is only
+a copy of a part of the chromosome, or Medaka made large or clustered changes.
 ISSUE: sequence is missing or wrong, or no contig is left.
 Only the contigs of the final assembly count.
 """
@@ -15,6 +15,7 @@ from collections import defaultdict
 MIN_SIMILARITY = 0.8  # Matching bases of an alignment
 MIN_REPEATED = 0.5  # Share of a contig that is found again in the same contig
 MIN_CONTAINED = 0.9  # Share of a contig that is found in another contig
+MIN_IDENTITY = 0.99  # Matching bases of an alignment, for copies of a part of the chromosome
 
 FIELDS = (
     "sample", "status", "warnings", "genome_size_bp", "assembly_bp", "contigs", "chromosome_pct", "chromosome_circular",
@@ -98,6 +99,24 @@ def describe_copies(paf, lengths, chromosome):
     return messages
 
 
+def describe_extra_contigs(paf, lengths, chromosome, circular, depths):
+    """Describe contigs that are only a copy of a part of the chromosome. A circular contig can be a real plasmid."""
+    places = defaultdict(list)
+    with open(paf) as handle:
+        for line in handle:
+            query, _, start, stop, _, target, _, start_2, stop_2, matches, size = line.split("\t")[:11]
+            if int(matches) < MIN_IDENTITY * int(size):
+                continue
+            if target == chromosome:
+                places[query].append((int(start), int(stop)))
+            if query == chromosome:
+                places[target].append((int(start_2), int(stop_2)))
+    return [f"{contig} ({length} bp, {depths[contig]:.0f}x) is a copy of a part of the chromosome "
+            f"({chromosome}, {depths[chromosome]:.0f}x) and is not circular"
+            for contig, length in lengths.items()
+            if contig != chromosome and contig not in circular and covered(places[contig]) >= MIN_CONTAINED * length]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", required=True)
@@ -113,9 +132,10 @@ def main():
     parser.add_argument("--read-stats", help="Statistics of the raw reads, if they were calculated")
     args = parser.parse_args()
 
-    lengths, circular = {}, set()
+    lengths, depths, circular = {}, {}, set()
     for contig in read_table(args.contigs):
         lengths[contig["contig_nr"]] = int(contig["length"])
+        depths[contig["contig_nr"]] = float(contig["mean_coverage"])
         if contig["circ."] == "Y":
             circular.add(contig["contig_nr"])
     chromosome = max(lengths, key=lengths.get, default=None)
@@ -154,6 +174,10 @@ def main():
         advice = (f"use plasmids/{args.sample}_plasmids.fasta of Plassembler" if args.plassembler
                   else "assemble the plasmids with --assemble_plasmids true")
         warnings.append(f"Potential plasmid error: {'; '.join(copies)}. To correct it, {advice}, or use autocycler-smk")
+    extra = describe_extra_contigs(args.copies, lengths, chromosome, circular, depths)
+    if extra:
+        warnings.append(f"Potential extra contig: {'; '.join(extra)}. Remove it if its read depth is clearly lower "
+                        "than that of the chromosome")
     if args.medaka:
         medaka_issues, medaka_warnings, columns = describe_changes(args.medaka, lengths)
         issues += medaka_issues

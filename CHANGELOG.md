@@ -4,6 +4,14 @@ All notable changes to Nanobacta are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2027-01-02
+
+Adds one warning. The assemblies and all other results are the same as with 0.4.0.
+
+### Added
+
+- A warning shows if a contig is only a copy of a part of the chromosome and is not circular. Flye sometimes leaves such a contig, and 0.4.0 reported these samples as `OK`. See [Extra copies of a part of the chromosome](README.md#extra-copies-of-a-part-of-the-chromosome).
+
 ## [0.4.0] - 2027-01-01
 
 Checks the assemblies for gaps and reports their status, selects the reads by genome size, accepts simpler sample sheets and uncompressed reads, reads its settings from a file, corrects several errors and updates the tools. The `nanobacta` command, the tables (`.tsv`) and the final assemblies keep their names. The results can differ from 0.3.0, so use the same version for all samples of a study.

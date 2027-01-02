@@ -473,6 +473,7 @@ The checks need no reference genome. Only contigs of the final assembly are repo
 | `WARNING` | `Chromosome not closed` | The longest contig is not a closed circle | [find_assembly_gaps.py](workflow/scripts/find_assembly_gaps.py) |
 | `WARNING` | `contains the same … bp about 2.0 times` | At least half of the contig is found again in the same contig | [assembly_status.py](workflow/scripts/assembly_status.py) |
 | `WARNING` | `is also contained in` | At least 90% of the contig is found in another contig, except the chromosome | [assembly_status.py](workflow/scripts/assembly_status.py) |
+| `WARNING` | `is a copy of a part of the chromosome` | At least 90% of the contig is found in the chromosome with at least 99% identity, and the contig is not circular | [assembly_status.py](workflow/scripts/assembly_status.py) |
 | `WARNING` | `large or clustered Medaka changes` | Medaka deleted or replaced 50 bp or more at once, or made at least 10 changes close together | [medaka_changes.py](workflow/scripts/medaka_changes.py) |
 
 "Most reads" means at least half of the reads at this place, and at least 5. The sections below describe each check. `assembly_status.py` collects the results of all checks and writes the status and the messages.
@@ -524,9 +525,22 @@ Only closed contigs are rotated to *dnaA* or *repA*. `circular_contigs.tsv` list
 Flye sometimes assembles a small plasmid as two or more copies in a row, or puts parts of it into another contig. The reads fit to such a contig, so it is not found as a gap. minimap2 therefore aligns the contigs of the final assembly with each other, and `assembly_status.py` evaluates the matches:
 
 - **Several copies:** at least half of the contig is found again in the same contig. The message gives the size of one copy, which is probably the true size of the plasmid.
-- **Part of another contig:** at least 90% of the contig is found in another contig. Matches to the chromosome are not reported, because they can be real.
+- **Part of another contig:** at least 90% of the contig is found in another contig. Matches to the chromosome are not reported here, because they can be real.
 
 Nanobacta does not change these contigs. To correct a plasmid, repeat the command with `-w --assemble_plasmids true`. The finished steps are kept, and the plasmids are in `plasmids/<sample>_plasmids.fasta`. Some plasmids really exist as two joined copies, so compare the results if the size is important.
+
+### Extra copies of a part of the chromosome<!-- omit from toc -->
+
+Flye sometimes leaves a second copy of a part of the chromosome as an extra contig. One possible cause is a read that contains both strands of the same DNA molecule one after the other. The chromosome itself can still be complete and correct.
+
+`assembly_status.py` uses the same matches between the contigs as for the plasmids. It reports a contig if at least 90% of it is found in the chromosome, with at least 99% identity, and if it is not circular. A circular contig can be a real plasmid, so it is not reported. The longest contig counts as the chromosome.
+
+The message shows the read depth of the contig and of the chromosome:
+
+- **Clearly lower than the chromosome:** the sequence exists only once in the genome, and the two copies share its reads. The contig can be removed.
+- **Similar to the chromosome or higher:** the genome can really contain the sequence several times. Check the contig before you remove it.
+
+Nanobacta does not remove these contigs.
 
 ### Combine the assembly with the plasmids<!-- omit from toc -->
 

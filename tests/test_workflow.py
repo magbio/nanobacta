@@ -208,7 +208,7 @@ class WorkflowTest(unittest.TestCase):
                 contig = (sample / "4_quality_ont_assembly/coverage_per_contig.tsv").read_text().splitlines()[1]
                 self.assertEqual(contig.split("\t")[-1], "N" if is_open else "Y")
 
-    def test_plasmid_with_several_copies(self):
+    def test_contigs_that_contain_the_same_sequence(self):
         """Needs Conda. Installs the environments flye, mapping, bamtocov and tables if they do not exist yet."""
         chromosome, plasmid, other = self.bases(40000), self.bases(3000), self.bases(6000)
         contigs = {
@@ -216,14 +216,18 @@ class WorkflowTest(unittest.TestCase):
             "contig_2": plasmid * 2,
             "contig_3": other,
             "contig_4": other[1000:4000],
-            "contig_5": chromosome[5000:8000],  # Can be a real plasmid, so it is not reported.
+            "contig_5": chromosome[5000:8000],  # Circular, so it can be a real plasmid and is not reported.
+            "contig_6": chromosome[20000:24000],
+            "contig_7": chromosome[30000:32000] + self.bases(1000),  # A third is new, so it is not reported.
         }
         write_fastq(self.folder / "ont.fastq.gz", f"@read\n{chromosome[:10000]}\n+\n{'I' * 10000}\n")
         folder = self.folder / self.sample_folder("s0") / "2_flye_assembly_ont" / "run_1"
         self.write_flye_run(folder, chromosome, "Y")
         (folder / "assembly.fasta").write_text("".join(f">{name}\n{bases}\n" for name, bases in contigs.items()))
         with open(folder / "assembly_info.txt", "a") as handle:
-            handle.writelines(f"{name}\t{len(contigs[name])}\t50\tY\n" for name in list(contigs)[1:])
+            for name in list(contigs)[1:]:
+                circular = "N" if name in ("contig_6", "contig_7") else "Y"
+                handle.write(f"{name}\t{len(contigs[name])}\t50\t{circular}\n")
         table = self.sample_folder("s0") / "4_quality_ont_assembly" / "assembly_status.tsv"
         for plassembler, advice in (
             (False, "assemble the plasmids with --assemble_plasmids true"),
@@ -240,7 +244,10 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(
                     row["warnings"],
                     "Potential plasmid error: contig_2 (6000 bp) contains the same 3000 bp about 2.0 times; "
-                    f"contig_4 (3000 bp) is also contained in contig_3. To correct it, {advice}, or use autocycler-smk",
+                    f"contig_4 (3000 bp) is also contained in contig_3. To correct it, {advice}, or use "
+                    "autocycler-smk; Potential extra contig: contig_6 (4000 bp, 0x) is a copy of a part of the "
+                    "chromosome (contig_1, 0x) and is not circular. Remove it if its read depth is clearly lower than "
+                    "that of the chromosome",
                 )
 
     def test_assembly_without_contigs(self):
